@@ -159,4 +159,6 @@
     <string name="log_pairing_request_failed_retry">配对请求失败，重试发现...</string>
     <string name="log_searching_camera_bt">正在通过蓝牙搜索相机...</string>
     <string name="log_found_paired_camera_switch">发现已配对相机（设备ID=0x%1$08X），选择后可直接切换连接</string>
+    <string name="log_geo_rejected_reconnecting">相机拒绝了 GPS 写入（status=%1$d），正在重新连接...</string>
+    <string name="log_camera_disconnected_reconnecting">相机已断开，正在扫描重连...</string>
 </resources>

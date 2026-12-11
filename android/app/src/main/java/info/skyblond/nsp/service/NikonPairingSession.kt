@@ -58,6 +58,7 @@ class NikonPairingSession(
         fun refreshSavedCameras()
         fun onSessionReady()
         fun onSessionDisconnected()
+        fun onGeoWriteCompleted()
     }
 
     private val pairingEngine = NikonPairingEngine()
@@ -85,6 +86,8 @@ class NikonPairingSession(
     private var classicBondComplete: Boolean = false
     private var reBondAfterRemoval: Boolean = false
     private var reconnectScanCallback: ScanCallback? = null
+    private var reconnectScanCycleJob: kotlinx.coroutines.Job? = null
+    private var userDisconnected = false
     private var adoptedDeviceId: Long? = null
     private var lastAdvertisedDevice: Long? = null
     private var stage1RetryCount = 0
@@ -206,6 +209,18 @@ class NikonPairingSession(
     }
 
     fun dispose() {
+        userDisconnected = true
+        idWriteTimeoutJob?.cancel()
+        bondingTimeoutJob?.cancel()
+        reconnectScanCycleJob?.cancel()
+        reconnectScanCycleJob = null
+        reconnectScanCallback?.let { try { scanner?.stopScan(it) } catch (_: Exception) {} }
+        reconnectScanCallback = null
+        try {
+            scanner?.stopScan(scanCallback)
+        } catch (_: Exception) {
+        }
+        stopClassicDiscovery()
         try {
             context.unregisterReceiver(bondReceiver)
         } catch (_: IllegalArgumentException) {
@@ -221,6 +236,7 @@ class NikonPairingSession(
 
     fun startPairingScan() {
         scope.launch {
+            userDisconnected = false
             pairingMode = PairingMode.NEW
             savedCamera = null
             adoptedDeviceId = null
@@ -277,6 +293,7 @@ class NikonPairingSession(
     fun selectDiscoveredCamera(camera: DiscoveredCamera) {
         scope.launch {
             Log.d(TAG, "selectDiscoveredCamera: ${camera.name} [${camera.address}]")
+            userDisconnected = false
             stopScan()
             pairingMode = PairingMode.NEW
             savedCamera = null
@@ -330,6 +347,7 @@ class NikonPairingSession(
     fun connectToSavedCamera(camera: PairedCamera) {
         scope.launch {
             Log.d(TAG, "connectToSavedCamera: ${camera.name} [${camera.address}]")
+            userDisconnected = false
             pairingMode = PairingMode.RECONNECT
             savedCamera = camera
             adoptedDeviceId = null
@@ -371,6 +389,7 @@ class NikonPairingSession(
                 host.log(context.getString(R.string.log_autoextract_in_progress))
                 return@launch
             }
+            userDisconnected = false
             val installTime = snapBridgeInstallTime()
             if (installTime == null) {
                 host.log(context.getString(R.string.log_snapbridge_not_found_cannot_extract, SNAPBRIDGE_PACKAGE))
@@ -527,6 +546,8 @@ class NikonPairingSession(
         }
         host.updateState(ConnectionState.Connecting)
         host.log(context.getString(R.string.log_scanning_saved_camera))
+        reconnectScanCycleJob?.cancel()
+        reconnectScanCycleJob = null
         reconnectScanCallback?.let { try { bleScanner.stopScan(it) } catch (_: Exception) {} }
 
         lastAdvertisedDevice = null
@@ -534,9 +555,13 @@ class NikonPairingSession(
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
                 result ?: return
 
-                // Check name, we've already filtered for the manufacturer so if it doesn't match this is not our camera
-                val name = result.device.name
-                if (name != camera.name) {
+                // Prefer matching by name (from device cache or scan record), falling back
+                // to the Nikon manufacturer device ID only when the advertisement omits a name.
+                val name = result.device.name ?: result.scanRecord?.deviceName
+                val advertised = BleHelpers.extractAdvertisedDeviceId(result.scanRecord)
+                val nameMatched = BleHelpers.namesMatch(name, camera.name)
+                val idMatched = advertised != null && (advertised == camera.device || advertised == settings.fixedDeviceId())
+                if (!nameMatched && !(name == null && idMatched)) {
                     Log.d(TAG, "Reconnect scan (other): ${result.device.address} name=$name rssi=${result.rssi}")
                     return
                 }
@@ -547,7 +572,6 @@ class NikonPairingSession(
                         "manufacturer=[${BleHelpers.formatManufacturerData(result.scanRecord)}]"
                 )
 
-                val advertised = BleHelpers.extractAdvertisedDeviceId(result.scanRecord)
                 if (advertised != null) {
                     // The camera advertises the device ID it expects when a pairing record
                     // exists. Adopting it makes the camera treat this app as that device,
@@ -586,6 +610,8 @@ class NikonPairingSession(
 
                 reconnectRetryCount = 0
                 Log.d(TAG, "Reconnect scan found current BLE address: ${result.device.address} (saved was ${camera.address})")
+                reconnectScanCycleJob?.cancel()
+                reconnectScanCycleJob = null
                 reconnectScanCallback?.let { try { bleScanner.stopScan(it) } catch (_: Exception) {} }
                 reconnectScanCallback = null
                 // Update the persisted address so next time we can try directly first.
@@ -625,6 +651,22 @@ class NikonPairingSession(
                 )
                 .build()
             bleScanner.startScan(listOf(filter), scanSettings, callback)
+            // Android throttles continuous BLE scans running longer than 30 minutes;
+            // restart the scan periodically so long standby sessions stay discoverable.
+            reconnectScanCycleJob = scope.launch {
+                delay(RECONNECT_SCAN_RESTART_MS)
+                if (reconnectScanCallback === callback && !userDisconnected) {
+                    try {
+                        bleScanner.stopScan(callback)
+                    } catch (_: Exception) {
+                    }
+                    reconnectScanCallback = null
+                    delay(2_000)
+                    if (!userDisconnected) {
+                        startReconnectScan(camera)
+                    }
+                }
+            }
         } catch (e: SecurityException) {
             host.updateState(ConnectionState.Error("Missing permission: ${e.message}"))
         } catch (e: Exception) {
@@ -636,6 +678,7 @@ class NikonPairingSession(
 
     /** Tears down the session (BLE, scans, timers); the service keeps its own cleanup. */
     fun disconnect() {
+        userDisconnected = true
         if (autoExtractActive) {
             autoExtractActive = false
             autoExtractQueue.clear()
@@ -644,6 +687,8 @@ class NikonPairingSession(
         }
         idWriteTimeoutJob?.cancel()
         bondingTimeoutJob?.cancel()
+        reconnectScanCycleJob?.cancel()
+        reconnectScanCycleJob = null
         reconnectScanCallback?.let { try { scanner?.stopScan(it) } catch (_: Exception) {} }
         reconnectScanCallback = null
         stopClassicDiscovery()
@@ -703,7 +748,27 @@ class NikonPairingSession(
                     } else if (reconnectScanCallback != null) {
                         Log.d(TAG, "Disconnected while reconnect scan in flight - keeping state")
                     } else {
-                        host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
+                        val target = savedCamera
+                        val wasReady = pairingStep >= 6 ||
+                            host.currentState() is ConnectionState.Ready ||
+                            host.currentState() is ConnectionState.Busy
+                        if (!userDisconnected && !autoExtractActive && target != null && wasReady) {
+                            host.onSessionDisconnected()
+                            host.log(context.getString(R.string.log_camera_disconnected_reconnecting))
+                            bleManager?.close()
+                            bleManager = null
+                            pairingMode = PairingMode.RECONNECT
+                            pairingStep = 0
+                            scope.launch {
+                                delay(1_000)
+                                if (!userDisconnected && reconnectScanCallback == null) {
+                                    startReconnectScan(target)
+                                }
+                            }
+                            return@launch
+                        } else {
+                            host.updateState(ConnectionState.Error(context.getString(R.string.error_camera_disconnected)))
+                        }
                     }
                     host.onSessionDisconnected()
                 }
@@ -745,6 +810,8 @@ class NikonPairingSession(
         isAwaitingBond = false
         classicBondComplete = false
         classicDevice = null
+        reconnectScanCycleJob?.cancel()
+        reconnectScanCycleJob = null
         reconnectScanCallback?.let { try { scanner?.stopScan(it) } catch (_: Exception) {} }
         reconnectScanCallback = null
         stage1RetryCount = 0
@@ -903,6 +970,22 @@ class NikonPairingSession(
         if (status != android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
             Log.e(TAG, "Write failed on $uuid: status=$status")
             host.log(context.getString(R.string.log_write_failed, status))
+            if (uuid == CameraBleManager.GEO_UUID) {
+                host.onGeoWriteCompleted()
+                val target = savedCamera
+                if (status == ATT_GEO_REJECTED && !userDisconnected && target != null) {
+                    host.log(context.getString(R.string.log_geo_rejected_reconnecting, status))
+                    host.onSessionDisconnected()
+                    bleManager?.close()
+                    bleManager = null
+                    pairingMode = PairingMode.RECONNECT
+                    pairingStep = 0
+                    startReconnectScan(target)
+                } else if (host.currentState() is ConnectionState.Busy) {
+                    host.updateState(ConnectionState.Ready)
+                }
+                return
+            }
             if (uuid == CameraBleManager.PAIR_UUID && pairingStep == 1) {
                 if (autoExtractActive) {
                     Log.d(TAG, "Auto-extract: candidate rejected (status=$status), trying next")
@@ -959,6 +1042,7 @@ class NikonPairingSession(
                 }
             }
             CameraBleManager.GEO_UUID -> {
+                host.onGeoWriteCompleted()
                 host.updateState(ConnectionState.Ready)
                 host.log(context.getString(R.string.log_gps_write_success))
             }
@@ -1032,6 +1116,7 @@ class NikonPairingSession(
                 nonce = currentStage1?.nonce ?: return,
                 controllerName = controllerName
             )
+            savedCamera = camera
             settings.saveCamera(camera)
             host.refreshSavedCameras()
             Log.d(TAG, "Saved paired camera: ${camera.name} [${camera.address}]")
@@ -1314,5 +1399,7 @@ class NikonPairingSession(
     private companion object {
         const val SNAPBRIDGE_PACKAGE = "com.nikon.snapbridge.cmru"
         const val MAX_CLASSIC_RETRIES = 3
+        const val ATT_GEO_REJECTED = 0x80
+        const val RECONNECT_SCAN_RESTART_MS = 20 * 60_000L
     }
 }

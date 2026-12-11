@@ -35,6 +35,9 @@ class CameraBleManager(
 
     fun connect(device: BluetoothDevice) {
         Log.d(TAG, "Connecting to ${device.address} (${device.name ?: "no name"})")
+        gatt?.close()
+        gatt = null
+        isConnected = false
         gatt = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -100,6 +103,11 @@ class CameraBleManager(
         Log.d(TAG, "onConnectionStateChange status=$status newState=$newState")
         if (status != BluetoothGatt.GATT_SUCCESS) {
             emitError("Connection state change error: status=$status")
+            isConnected = false
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                gatt.disconnect()
+                return
+            }
         }
         when (newState) {
             BluetoothProfile.STATE_CONNECTED -> {
@@ -199,15 +207,18 @@ class CameraBleManager(
         Log.d(TAG, "Enabling indications on ${characteristic.uuid}")
         gatt.setCharacteristicNotification(characteristic, true)
         val descriptor = characteristic.getDescriptor(CCCD_UUID)
-        if (descriptor != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
-            } else {
-                @Suppress("DEPRECATION")
-                descriptor.value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-                @Suppress("DEPRECATION")
-                gatt.writeDescriptor(descriptor)
-            }
+        if (descriptor == null) {
+            subscriptionStep = 0
+            emitError("CCCD descriptor missing for ${characteristic.uuid}")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
+        } else {
+            @Suppress("DEPRECATION")
+            descriptor.value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            @Suppress("DEPRECATION")
+            gatt.writeDescriptor(descriptor)
         }
     }
 
@@ -216,15 +227,18 @@ class CameraBleManager(
         Log.d(TAG, "Enabling notifications on ${characteristic.uuid}")
         gatt.setCharacteristicNotification(characteristic, true)
         val descriptor = characteristic.getDescriptor(CCCD_UUID)
-        if (descriptor != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-            } else {
-                @Suppress("DEPRECATION")
-                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                @Suppress("DEPRECATION")
-                gatt.writeDescriptor(descriptor)
-            }
+        if (descriptor == null) {
+            subscriptionStep = 0
+            emitError("CCCD descriptor missing for ${characteristic.uuid}")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        } else {
+            @Suppress("DEPRECATION")
+            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            @Suppress("DEPRECATION")
+            gatt.writeDescriptor(descriptor)
         }
     }
 
