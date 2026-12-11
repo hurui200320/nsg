@@ -5,6 +5,7 @@ import java.nio.ByteOrder
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -34,8 +35,10 @@ object GeoPayloadGenerator {
         buffer.put(lonCoord.submin1.toByte())
         buffer.put(lonCoord.submin2.toByte())
         buffer.put(4.toByte()) // satellites (not available from Location API; fixed plausible value)
-        buffer.put('P'.code.toByte()) // altitude ref = positive
-        buffer.putShort(altitude.toInt().toShort())
+        val altitudeRef = if (altitude < 0.0) 'M' else 'P'
+        val altitudeMeters = altitude.absoluteValue.roundToInt().coerceIn(0, 0xFFFF)
+        buffer.put(altitudeRef.code.toByte())
+        buffer.putShort(altitudeMeters.toShort())
         // Embedded 7-byte time: year LE, month, day, hour, minute, second
         buffer.putShort(timestamp.year.toShort())
         buffer.put(timestamp.monthValue.toByte())
