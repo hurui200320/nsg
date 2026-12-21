@@ -8,7 +8,7 @@ This is the Android part of [hurui200320/nsg](https://github.com/hurui200320/nsg
 
 ## Status
 
-The app works and is used regularly. The current version is 1.0.1.
+The app works and is used regularly. The current version is 1.0.2.
 
 It has been tested on a Nikon Z7 II. In theory it should work with any Z camera that supports SnapBridge smart-device mode over Bluetooth. Only Bluetooth mode is implemented, so Z-mount mirrorless cameras and the last generation of DSLRs with Bluetooth are supported.
 
