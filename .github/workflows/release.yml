@@ -44,7 +44,7 @@ jobs:
           missing=0
           for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [ -z "${!var:-}" ]; then
-              echo "::error::$var secret is not configured. See android/README.md 'Release builds (CI)'."
+              echo "::error::$var secret is not configured. See android/README.md 'Build'."
               missing=1
             fi
           done

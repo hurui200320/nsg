@@ -73,4 +73,18 @@ class GeoPayloadGeneratorTest {
         assertEquals('M'.code.toByte(), payload[13])
         assertEquals(155.toShort(), buffer.getShort(14))
     }
+
+    @Test
+    fun buildEncodesNearZeroNegativeAltitudeAsPositiveZero() {
+        val timestamp = ZonedDateTime.of(2026, 1, 2, 3, 4, 5, 0, ZoneOffset.UTC)
+        val payload = GeoPayloadGenerator.build(
+            latitude = 0.0,
+            longitude = 0.0,
+            altitude = -0.4,
+            timestamp = timestamp
+        )
+        val buffer = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals('P'.code.toByte(), payload[13])
+        assertEquals(0.toShort(), buffer.getShort(14))
+    }
 }

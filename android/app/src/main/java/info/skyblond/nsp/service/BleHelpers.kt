@@ -2,6 +2,7 @@ package info.skyblond.nsp.service
 
 import android.bluetooth.le.ScanRecord
 import android.os.Build
+import info.skyblond.nsp.data.PairedCamera
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -23,6 +24,23 @@ object BleHelpers {
         val b = targetName.trim().lowercase(Locale.ROOT)
         val (shorter, longer) = if (a.length <= b.length) a to b else b to a
         return a == b || (shorter.length >= 4 && longer.startsWith(shorter))
+    }
+
+    /**
+     * Returns whether a scan result matches [camera]. Prefer matching by name; only fall back
+     * to the advertised Nikon device ID when the advertisement omits a name, so a different
+     * camera sharing the same expected controller ID is not selected by mistake.
+     */
+    fun matchesSavedCamera(
+        name: String?,
+        advertisedId: Long?,
+        camera: PairedCamera,
+        fixedDeviceId: Long?
+    ): Boolean {
+        if (namesMatch(name, camera.name)) return true
+        val idMatched = advertisedId != null &&
+            (advertisedId == camera.device || advertisedId == fixedDeviceId)
+        return name.isNullOrBlank() && idMatched
     }
 
     /**

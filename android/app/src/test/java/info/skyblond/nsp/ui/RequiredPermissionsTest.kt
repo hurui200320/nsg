@@ -35,7 +35,7 @@ class RequiredPermissionsTest {
 
     @Test
     fun android13AndAboveIncludePostNotifications() {
-        for (sdk in listOf(Build.VERSION_CODES.TIRAMISU, Build.VERSION_CODES.UPSIDE_DOWN_CAKE, 36)) {
+        for (sdk in listOf(Build.VERSION_CODES.TIRAMISU, Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Build.VERSION_CODES.BAKLAVA)) {
             val permissions = RequiredPermissions.runtimeForSdk(sdk).toSet()
             assertTrue(Manifest.permission.BLUETOOTH_SCAN in permissions)
             assertTrue(Manifest.permission.BLUETOOTH_CONNECT in permissions)

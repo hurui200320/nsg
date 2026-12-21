@@ -35,8 +35,8 @@ object GeoPayloadGenerator {
         buffer.put(lonCoord.submin1.toByte())
         buffer.put(lonCoord.submin2.toByte())
         buffer.put(4.toByte()) // satellites (not available from Location API; fixed plausible value)
-        val altitudeRef = if (altitude < 0.0) 'M' else 'P'
         val altitudeMeters = altitude.absoluteValue.roundToInt().coerceIn(0, 0xFFFF)
+        val altitudeRef = if (altitude < 0.0 && altitudeMeters > 0) 'M' else 'P'
         buffer.put(altitudeRef.code.toByte())
         buffer.putShort(altitudeMeters.toShort())
         // Embedded 7-byte time: year LE, month, day, hour, minute, second
