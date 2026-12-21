@@ -160,4 +160,8 @@
     <string name="log_pairing_request_failed_retry">Pairing request failed; retrying discovery...</string>
     <string name="log_searching_camera_bt">Searching for the camera over Bluetooth...</string>
     <string name="log_found_paired_camera_switch">Found a paired camera (device ID=0x%1$08X); select to switch directly</string>
+    <string name="log_geo_rejected_reconnecting">Camera rejected GPS write (status=%1$d); reconnecting (attempt %2$d/%3$d)...</string>
+    <string name="log_geo_rejected_giving_up">Camera kept rejecting GPS writes (status=%1$d); stopped auto-reconnect</string>
+    <string name="error_geo_rejected">GPS rejected by camera (status=%1$d)</string>
+    <string name="log_camera_disconnected_reconnecting">Camera disconnected; scanning to reconnect...</string>
 </resources>

@@ -101,7 +101,9 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
             return START_NOT_STICKY
         }
         startForegroundCompat()
-        autoReconnectLastCamera()
+        if (intent?.action != ACTION_KEEP_ALIVE) {
+            autoReconnectLastCamera()
+        }
         return START_STICKY
     }
 
@@ -149,6 +151,11 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     override fun onSessionDisconnected() {
         stopKeepAlive()
         stopLocationUpdates()
+    }
+
+    override fun onGeoWriteCompleted() {
+        geoTimeoutJob?.cancel()
+        geoTimeoutJob = null
     }
 
     // -------------------------------------------------------------------------
@@ -441,6 +448,7 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     }
 
     companion object {
+        const val ACTION_KEEP_ALIVE = "info.skyblond.nsp.KEEP_ALIVE"
         private const val GPS_UPDATE_INTERVAL_MS = 5_000L
         private const val NETWORK_UPDATE_INTERVAL_MS = 15_000L
         private const val GPS_UPDATE_MIN_DISTANCE_M = 1f

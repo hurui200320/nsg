@@ -72,6 +72,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             service?.let { context.unbindService(serviceConnection) }
         } catch (_: IllegalArgumentException) {
             // already unbound
+        } finally {
+            serviceJobs.forEach { it.cancel() }
+            serviceJobs.clear()
+            service = null
+            _uiState.update { it.copy(serviceBound = false) }
         }
     }
 
@@ -116,6 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onPairClicked() {
+        ensureServiceStarted()
         service?.startPairingScan()
         _uiState.update { it.copy(showDiscoveredDialog = true) }
     }
@@ -139,10 +145,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun ensureServiceStarted() {
+        if (startedService) return
         val context = getApplication<Application>()
         ContextCompat.startForegroundService(
             context,
-            Intent(context, CameraConnectionService::class.java)
+            Intent(context, CameraConnectionService::class.java).apply {
+                action = CameraConnectionService.ACTION_KEEP_ALIVE
+            }
         )
         startedService = true
     }
@@ -154,6 +163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAutoExtractClicked(camera: PairedCamera) {
+        ensureServiceStarted()
         service?.startAutoExtract(camera)
         _uiState.update { it.copy(showSavedDialog = false) }
     }
