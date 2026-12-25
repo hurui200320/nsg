@@ -6,7 +6,7 @@ An alternative for Nikon's SnapBridge, which provide GPS location to Z cameras v
 
 I own Z 50 II and Z 8 camera, and I'm living in China. China has a law to forbiden all cameras from having built-in GPS for some reason. A workaround is using SnapBridge to provide GPS locations. However, on my Samsung, it's not stable (often disconnected from camera), and consume a lot of battery.
 
-With my new Z8, I'm thinking maybe I can made my own GPS using the 10 pin connector since it's talking NEMA-0183 at 4800 bps. But sadly the Chinese firmware blocks the GPS setting, so even you have Z9, which has built-in GPS, you can't use it.
+With my new Z8, I'm thinking maybe I can make my own GPS using the 10 pin connector since it's talking NMEA-0183 at 4800 bps. But sadly the Chinese firmware blocks the GPS setting, so even you have Z9, which has built-in GPS, you can't use it.
 
 So for me, and other Chinese users, SnapBridge is the only way to feed GPS into the camera and geotagging the photo.
 

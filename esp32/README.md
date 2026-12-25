@@ -61,7 +61,7 @@ BLE worker task (core 0):
 Structure:
 + Snapshots (`src/normal/Snapshots.h`) — GNSS / RTC / BLE status data shared between the core-1 loop and the BLE worker
 + SavedCamera (camera name, device, nonce)
-+ PendingCamera (camera name, address)
++ ScannedCamera (camera name, address, device) — scan results passed through a FreeRTOS queue (`src/common/ScannedCamera.h`)
 + ConnectedCamera (camera name, last gps push)
 
 ## Modes
