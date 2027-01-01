@@ -65,18 +65,7 @@ Open the top-right menu and choose **Advanced settings**. Most users never need 
 - **Cameras**: Tested on a Nikon Z7 II. Should work with any Nikon camera supporting SnapBridge Bluetooth smart-device mode (Z-mount mirrorless cameras and Bluetooth-enabled late DSLRs). Wi-Fi-only cameras are not supported.
 - **Phones**: Requires Android 7.0 (API 24) or newer. Tested on Huawei Mate 40 Pro and Huawei MatePad Pro 10.8.
 
-## Build & project info
-
-Local release builds are unsigned by default, so a clean checkout can build without a keystore:
-
-```bash
-cd android
-./gradlew assembleRelease
-```
-
-The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
-
-To build a signed release APK locally, set `NSG_SIGN_RELEASE=true` along with `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`, then run `./gradlew assembleRelease` (output: `app/build/outputs/apk/release/app-release.apk`). Official release APKs are currently built and signed locally and uploaded manually to GitHub Releases.
+## Project info
 
 This app is the Android implementation of [hurui200320/nsg](https://github.com/hurui200320/nsg), built on the SnapBridge protocol reverse engineering from [gkoh/furble](https://github.com/gkoh/furble) and the device-ID recovery algorithm in [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor).
 

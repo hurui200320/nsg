@@ -65,18 +65,7 @@
 - **相机支持**：已在尼康 Z7 II 上实测；理论上支持所有具备 SnapBridge 蓝牙 smart-device 模式的相机（Z 卡口微单及部分带蓝牙的末代单反）。不支持仅限 Wi-Fi 连接的机型。
 - **手机要求**：最低 Android 7.0（API 24）。已在华为 Mate 40 Pro 和华为 MatePad Pro 10.8 上实测。
 
-## 构建与项目信息
-
-本地 release 默认不签名，干净仓库无需 keystore 即可直接构建：
-
-```bash
-cd android
-./gradlew assembleRelease
-```
-
-产物为 `app/build/outputs/apk/release/app-release-unsigned.apk`。
-
-如需在本地构建正式签名版 APK，请设置环境变量 `NSG_SIGN_RELEASE=true` 以及 `KEYSTORE_PATH`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 后运行 `./gradlew assembleRelease`（产物为 `app/build/outputs/apk/release/app-release.apk`）。目前正式版安装包均在本地构建签名后手动上传至 GitHub Releases。
+## 项目信息
 
 本应用是 [hurui200320/nsg](https://github.com/hurui200320/nsg) 的安卓实现。SnapBridge 配对协议基于 [gkoh/furble](https://github.com/gkoh/furble) 的逆向成果，设备标识恢复算法见 [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor)。
 
