@@ -110,7 +110,8 @@
     <string name="log_candidate_disconnected_testing_next">候选在阶段 2 前断开连接，1.5 秒后测试下一个...</string>
     <string name="log_candidate_error_testing_next">候选连接出错（%1$s），1.5 秒后测试下一个...</string>
     <string name="log_fixed_id_mismatch_reconnect_hint">相机期望设备ID=0x%1$08X，与当前固定标识（0x%2$08X）不一致。若重置过 SnapBridge 数据，请点「自动提取标识」或重新配对。</string>
-    <string name="log_invalid_pairing_data_length">忽略长度异常的配对数据（步骤 %2$d 收到 %1$d 字节，期望 17 字节）</string>
+    <string name="log_invalid_pairing_data_length">配对数据长度异常（步骤 %2$d 收到 %1$d 字节，期望 17 字节）</string>
+    <string name="log_handshake_step_timeout">配对握手在第 %1$d 步超时</string>
     <string name="log_android17_scan_policy_enabled">检测到 Android 17+：已启用低功耗息屏重连扫描策略</string>
     <string name="log_bluetooth_scanner_unavailable">蓝牙扫描器不可用</string>
     <string name="log_repairing_manual_hint">重新配对失败，请到系统 设置->蓝牙 手动点击相机完成配对</string>

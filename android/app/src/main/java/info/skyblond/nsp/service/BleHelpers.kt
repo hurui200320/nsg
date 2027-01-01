@@ -66,9 +66,9 @@ object BleHelpers {
     // Android 17 (API 37) autonomous re-pairing extras/constants (compileSdk is 36.1).
     const val EXTRA_PAIRING_CONTEXT = "android.bluetooth.device.extra.PAIRING_CONTEXT"
     const val PAIRING_CONTEXT_UNKNOWN = -1
-    const val PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED = 1
+    const val PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED = 0
+    const val PAIRING_CONTEXT_USER_APPROVAL_REQUESTED = 1
     const val PAIRING_CONTEXT_REPAIRING = 2
-    const val PAIRING_CONTEXT_USER_APPROVAL_REQUESTED = 3
 
     enum class ScanFailureKind {
         ALREADY_STARTED,
@@ -173,6 +173,23 @@ object BleHelpers {
         val idMatched = advertisedId != null &&
             (advertisedId == camera.device || advertisedId == fixedDeviceId)
         return name.isNullOrBlank() && idMatched
+    }
+
+    /**
+     * Returns whether a scan result matches [camera] during explicit SnapBridge ID
+     * auto-extraction. Requires an advertised Nikon device ID, and accepts a match on
+     * either the camera name or the expected device ID so renamed cameras or legacy
+     * MAC/placeholder saved names do not time out.
+     */
+    fun matchesAutoExtractCamera(
+        name: String?,
+        advertisedId: Long?,
+        camera: PairedCamera,
+        fixedDeviceId: Long?
+    ): Boolean {
+        if (advertisedId == null) return false
+        if (namesMatch(name, camera.name)) return true
+        return advertisedId == camera.device || advertisedId == fixedDeviceId
     }
 
     /**

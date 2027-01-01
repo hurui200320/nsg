@@ -111,7 +111,8 @@
     <string name="log_candidate_disconnected_testing_next">Candidate disconnected before stage 2; testing the next one in 1.5s...</string>
     <string name="log_candidate_error_testing_next">Candidate failed (%1$s); testing the next one in 1.5s...</string>
     <string name="log_fixed_id_mismatch_reconnect_hint">Camera expects device ID=0x%1$08X, which differs from the fixed ID (0x%2$08X). If SnapBridge data was reset, tap Auto Extract ID or re-pair.</string>
-    <string name="log_invalid_pairing_data_length">Ignoring malformed pairing data (%1$d bytes at step %2$d; expected 17 bytes)</string>
+    <string name="log_invalid_pairing_data_length">Malformed pairing data (%1$d bytes at step %2$d; expected 17 bytes)</string>
+    <string name="log_handshake_step_timeout">Pairing handshake timed out at step %1$d</string>
     <string name="log_android17_scan_policy_enabled">Android 17+ detected: low-power screen-off reconnect scan enabled</string>
     <string name="log_bluetooth_scanner_unavailable">Bluetooth scanner unavailable</string>
     <string name="log_repairing_manual_hint">Re-pairing failed. Pair the camera manually in System Settings -> Bluetooth.</string>

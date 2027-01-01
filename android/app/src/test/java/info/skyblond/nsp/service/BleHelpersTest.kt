@@ -51,6 +51,21 @@ class BleHelpersTest {
     }
 
     @Test
+    fun matchesAutoExtractCameraByNameOrAdvertisedId() {
+        assertTrue(BleHelpers.matchesAutoExtractCamera("Z7_2_1234567", 0x99887766L, savedCamera, null))
+        assertTrue(BleHelpers.matchesAutoExtractCamera("Z7_2_RENAMED", savedCamera.device, savedCamera, null))
+        val legacySaved = savedCamera.copy(name = "AA:BB:CC:DD:EE:FF")
+        assertTrue(BleHelpers.matchesAutoExtractCamera("Z 7II", legacySaved.device, legacySaved, null))
+        assertTrue(BleHelpers.matchesAutoExtractCamera("Nikon", 0x11223344L, legacySaved, 0x11223344L))
+    }
+
+    @Test
+    fun rejectsAutoExtractCameraWithoutAdvertisedIdOrMatch() {
+        assertFalse(BleHelpers.matchesAutoExtractCamera("Z7_2_1234567", null, savedCamera, null))
+        assertFalse(BleHelpers.matchesAutoExtractCamera("Z8_9999999", 0xDEADBEEFL, savedCamera, 0x11223344L))
+    }
+
+    @Test
     fun classifiesScanFailuresCorrectly() {
         assertEquals(BleHelpers.ScanFailureKind.ALREADY_STARTED, BleHelpers.classifyScanFailure(1))
         assertEquals(BleHelpers.ScanFailureKind.REGISTRATION_FAILED, BleHelpers.classifyScanFailure(2))
@@ -80,6 +95,9 @@ class BleHelpersTest {
 
     @Test
     fun detectsAutonomousRepairingContextOnly() {
+        assertEquals(0, BleHelpers.PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED)
+        assertEquals(1, BleHelpers.PAIRING_CONTEXT_USER_APPROVAL_REQUESTED)
+        assertEquals(2, BleHelpers.PAIRING_CONTEXT_REPAIRING)
         assertTrue(BleHelpers.isAutonomousRepairing(BleHelpers.PAIRING_CONTEXT_REPAIRING))
         assertFalse(BleHelpers.isAutonomousRepairing(BleHelpers.PAIRING_CONTEXT_UNKNOWN))
         assertFalse(BleHelpers.isAutonomousRepairing(BleHelpers.PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED))
