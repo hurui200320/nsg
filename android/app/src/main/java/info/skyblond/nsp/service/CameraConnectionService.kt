@@ -199,6 +199,14 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 pairingSession.writeGeo(payload)
                 updateServiceState(ConnectionState.Busy)
                 logEvent(getString(R.string.log_no_fix_sending_fallback))
+                geoTimeoutJob?.cancel()
+                geoTimeoutJob = serviceScope.launch {
+                    delay(10_000)
+                    if (state.value is ConnectionState.Busy) {
+                        updateServiceState(ConnectionState.Ready)
+                        logEvent(getString(R.string.log_gps_write_timeout))
+                    }
+                }
             }
         }
     }
@@ -302,7 +310,18 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 .filterNotNull().filter {
                     System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
                 .minByOrNull { it.accuracy }
-            lastLocation?.let(::sendGeo)
+            lastLocation?.let { loc ->
+                _gpsState.update {
+                    it.copy(
+                        hasFix = true,
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        accuracyMeters = loc.accuracy,
+                        lastFixTime = loc.time
+                    )
+                }
+                sendGeo(loc)
+            }
 
             if (hasGps) {
                 lm.requestLocationUpdates(

@@ -140,7 +140,10 @@ private fun MainScreen(viewModel: MainViewModel) {
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
         }
     }
     val onSpoofNameChange: (String) -> Unit = { value ->
@@ -165,7 +168,10 @@ private fun MainScreen(viewModel: MainViewModel) {
             try {
                 context.startActivity(intent)
             } catch (_: Exception) {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                try {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -224,7 +230,11 @@ private fun MainScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         TitleRow(
-                            onOpenAdvanced = { showAdvancedSettingsPage = true }
+                            onOpenAdvanced = {
+                                spoofName = settingsRepo.spoofControllerName() ?: ""
+                                fixedDeviceId = settingsRepo.fixedDeviceIdRaw() ?: ""
+                                showAdvancedSettingsPage = true
+                            }
                         )
                         EventsSection(uiState = uiState, modifier = Modifier.weight(1f))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,7 +276,11 @@ private fun MainScreen(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TitleRow(
-                        onOpenAdvanced = { showAdvancedSettingsPage = true }
+                        onOpenAdvanced = {
+                            spoofName = settingsRepo.spoofControllerName() ?: ""
+                            fixedDeviceId = settingsRepo.fixedDeviceIdRaw() ?: ""
+                            showAdvancedSettingsPage = true
+                        }
                     )
                     StatusSection(uiState = uiState)
                     EventsSection(
@@ -323,17 +337,17 @@ private fun MainScreen(viewModel: MainViewModel) {
         )
     }
 
-            if (uiState.showSavedDialog) {
-                SavedCameraDialog(
-                    cameras = uiState.savedCameras,
-                    onSelect = { viewModel.onSavedCameraSelected(it) },
-                    onAutoExtract = { viewModel.onAutoExtractClicked(it) },
-                    onSetDefault = { viewModel.onSetDefaultCamera(it) },
-                    onDelete = { viewModel.onDeleteCamera(it) },
-                    defaultCameraName = uiState.defaultCameraName,
-                    onDismiss = { viewModel.onDismissSavedDialog() }
-                )
-            }
+    if (uiState.showSavedDialog) {
+        SavedCameraDialog(
+            cameras = uiState.savedCameras,
+            onSelect = { viewModel.onSavedCameraSelected(it) },
+            onAutoExtract = { viewModel.onAutoExtractClicked(it) },
+            onSetDefault = { viewModel.onSetDefaultCamera(it) },
+            onDelete = { viewModel.onDeleteCamera(it) },
+            defaultCameraName = uiState.defaultCameraName,
+            onDismiss = { viewModel.onDismissSavedDialog() }
+        )
+    }
 }
 
 @Composable
@@ -344,8 +358,24 @@ private fun StatusSection(uiState: MainViewModel.UiState, compact: Boolean = fal
             text = stringResource(R.string.status_label, uiState.connectionState.label(context)),
             style = MaterialTheme.typography.bodyLarge
         )
+        val errorState = uiState.connectionState as? ConnectionState.Error
+        if (errorState?.suggestBluetoothSettings == true) {
+            Button(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                    } catch (_: Exception) {
+                    }
+                }
+            ) {
+                Text(stringResource(R.string.bt_open_settings))
+            }
+        }
         Text(
-            text = stringResource(R.string.status_service_running, uiState.serviceBound),
+            text = stringResource(
+                R.string.status_service_running,
+                stringResource(if (uiState.serviceBound) R.string.status_yes else R.string.status_no)
+            ),
             style = MaterialTheme.typography.bodySmall
         )
         val gps = uiState.gpsState
@@ -495,16 +525,16 @@ private fun SpoofNameField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(stringResource(R.string.spoof_name_label)) },
-            placeholder = { Text(stringResource(R.string.spoof_name_placeholder)) },
-            supportingText = {
-                Text(
-                    stringResource(R.string.spoof_name_support)
-                )
-            },
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.spoof_name_label)) },
+        placeholder = { Text(stringResource(R.string.spoof_name_placeholder)) },
+        supportingText = {
+            Text(
+                stringResource(R.string.spoof_name_support)
+            )
+        },
         singleLine = true,
         modifier = modifier
     )
@@ -516,16 +546,16 @@ private fun FixedDeviceIdField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(stringResource(R.string.fixed_device_id_label)) },
-            placeholder = { Text(stringResource(R.string.fixed_device_id_placeholder)) },
-            supportingText = {
-                Text(
-                    stringResource(R.string.fixed_device_id_support)
-                )
-            },
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.fixed_device_id_label)) },
+        placeholder = { Text(stringResource(R.string.fixed_device_id_placeholder)) },
+        supportingText = {
+            Text(
+                stringResource(R.string.fixed_device_id_support)
+            )
+        },
         singleLine = true,
         modifier = modifier
     )

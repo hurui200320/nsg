@@ -26,6 +26,7 @@
     <!-- Permissions / Bluetooth gate -->
     <string name="permission_rationale">本应用需要蓝牙和定位权限，用于扫描并连接尼康相机。</string>
     <string name="permission_grant">授予权限</string>
+    <string name="permission_open_settings">打开应用设置</string>
     <string name="bt_required_message">连接相机需要开启蓝牙。</string>
     <string name="bt_enable">开启蓝牙</string>
     <string name="bt_open_settings">打开蓝牙设置</string>
@@ -41,6 +42,8 @@
     <string name="btn_send_gps_now">立即发送 GPS</string>
     <string name="status_label">状态：%1$s</string>
     <string name="status_service_running">服务运行中：%1$s</string>
+    <string name="status_yes">是</string>
+    <string name="status_no">否</string>
     <string name="gps_label">GPS：</string>
     <string name="gps_off_auto_start">未开启（连接相机后自动定位）</string>
     <string name="gps_locating">正在定位...</string>
@@ -94,6 +97,21 @@
 
     <!-- Pairing session logs -->
     <string name="log_scan_failed">扫描失败: %1$d</string>
+    <string name="log_scan_timed_out">扫描超时</string>
+    <string name="log_scan_failed_already_started">扫描失败（%1$d）：已有扫描在运行，请停止后重试。</string>
+    <string name="log_scan_failed_registration">扫描失败（%1$d）：蓝牙协议栈拒绝了扫描注册。请尝试关闭再开启蓝牙或重启手机（Android 17 / One UI 9 升级后较常见）。</string>
+    <string name="log_scan_failed_internal">扫描失败（%1$d）：蓝牙内部错误，请重试。</string>
+    <string name="log_scan_failed_unsupported">扫描失败（%1$d）：当前设备不支持 BLE 扫描。</string>
+    <string name="log_scan_failed_hw_resources">扫描失败（%1$d）：蓝牙扫描硬件资源耗尽，请关闭其他蓝牙应用或开关蓝牙后重试。</string>
+    <string name="log_scan_failed_too_frequent">扫描失败（%1$d）：扫描过于频繁，请稍候再试。</string>
+    <string name="log_autonomous_repairing_in_progress">系统正在自动重新配对相机，请稍候并在弹窗中确认...</string>
+    <string name="log_autonomous_repairing_request">收到系统自动重配对请求 - 请在系统弹窗中确认</string>
+    <string name="log_autonomous_repairing_failed">系统自动重配对失败，如需请到系统 设置->蓝牙 中手动配对</string>
+    <string name="log_candidate_disconnected_testing_next">候选在阶段 2 前断开连接，1.5 秒后测试下一个...</string>
+    <string name="log_candidate_error_testing_next">候选连接出错（%1$s），1.5 秒后测试下一个...</string>
+    <string name="log_fixed_id_mismatch_reconnect_hint">相机期望设备ID=0x%1$08X，与当前固定标识（0x%2$08X）不一致。若重置过 SnapBridge 数据，请点「自动提取标识」或重新配对。</string>
+    <string name="log_invalid_pairing_data_length">忽略长度异常的配对数据（步骤 %2$d 收到 %1$d 字节，期望 17 字节）</string>
+    <string name="log_android17_scan_policy_enabled">检测到 Android 17+：已启用低功耗息屏重连扫描策略</string>
     <string name="log_bluetooth_scanner_unavailable">蓝牙扫描器不可用</string>
     <string name="log_repairing_manual_hint">重新配对失败，请到系统 设置->蓝牙 手动点击相机完成配对</string>
     <string name="log_pairing_removed_or_failed">配对已移除/失败</string>
@@ -130,7 +148,7 @@
     <string name="log_cannot_connect_hint">无法连接相机：请确认相机已开机并进入配对模式后重试</string>
     <string name="log_stage1_sent_fixed_id">已发送配对第 1 阶段（使用指定设备ID=0x%1$08X）</string>
     <string name="log_stage1_sent">已发送配对第 1 阶段</string>
-    <string name="log_autoextract_success">✅ 自动提取成功！相机接受了设备标识 %1$s，已保存并继续连接</string>
+    <string name="log_autoextract_success">自动提取成功！相机接受了设备标识 %1$s，已保存并继续连接</string>
     <string name="log_salt_verification_failed">盐校验失败 - 握手中止</string>
     <string name="log_stage3_sent">已发送配对第 3 阶段</string>
     <string name="log_camera_serial">相机序列号: %1$s</string>

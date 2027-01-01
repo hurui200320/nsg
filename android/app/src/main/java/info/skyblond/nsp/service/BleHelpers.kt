@@ -1,17 +1,149 @@
 package info.skyblond.nsp.service
 
 import android.bluetooth.le.ScanRecord
+import android.bluetooth.le.ScanSettings
+import android.content.Context
 import android.os.Build
+import info.skyblond.nsp.R
+import info.skyblond.nsp.ble.protocol.SnapBridgeIdSolver
 import info.skyblond.nsp.data.PairedCamera
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.Random
+import kotlin.math.abs
 
 /** Small, dependency-free helpers shared by the pairing session and the service. */
 object BleHelpers {
     const val DEFAULT_CONTROLLER_NAME = "nsg-poc"
+
+    const val ANDROID_17_API_LEVEL = 37
+    const val ANDROID_17_BATCH_REPORT_DELAY_MS = 5_000L
+
+    data class ReconnectScanConfig(
+        val scanMode: Int,
+        val reportDelayMillis: Long,
+        val periodicRestart: Boolean
+    )
+
+    fun isAndroid17OrHigher(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= ANDROID_17_API_LEVEL
+
+    /**
+     * Computes BLE reconnect scan settings. On Android 16 and below, keeps the existing
+     * BALANCED scan with periodic restarts unchanged. On Android 17+ (API 37+), switches
+     * screen-off reconnect scans to LOW_POWER (with 5s offloaded batching when supported)
+     * to stay within Android 17's per-app off-screen scan allowance.
+     */
+    fun reconnectScanConfigFor(
+        sdkInt: Int,
+        isScreenOn: Boolean,
+        batchSupported: Boolean
+    ): ReconnectScanConfig {
+        if (!isAndroid17OrHigher(sdkInt) || isScreenOn) {
+            return ReconnectScanConfig(
+                scanMode = ScanSettings.SCAN_MODE_BALANCED,
+                reportDelayMillis = 0L,
+                periodicRestart = true
+            )
+        }
+        return if (batchSupported) {
+            ReconnectScanConfig(
+                scanMode = ScanSettings.SCAN_MODE_LOW_POWER,
+                reportDelayMillis = ANDROID_17_BATCH_REPORT_DELAY_MS,
+                periodicRestart = false
+            )
+        } else {
+            ReconnectScanConfig(
+                scanMode = ScanSettings.SCAN_MODE_LOW_POWER,
+                reportDelayMillis = 0L,
+                periodicRestart = true
+            )
+        }
+    }
+
+    // Android 17 (API 37) autonomous re-pairing extras/constants (compileSdk is 36.1).
+    const val EXTRA_PAIRING_CONTEXT = "android.bluetooth.device.extra.PAIRING_CONTEXT"
+    const val PAIRING_CONTEXT_UNKNOWN = -1
+    const val PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED = 1
+    const val PAIRING_CONTEXT_REPAIRING = 2
+    const val PAIRING_CONTEXT_USER_APPROVAL_REQUESTED = 3
+
+    enum class ScanFailureKind {
+        ALREADY_STARTED,
+        REGISTRATION_FAILED,
+        INTERNAL_ERROR,
+        FEATURE_UNSUPPORTED,
+        OUT_OF_HARDWARE_RESOURCES,
+        SCANNING_TOO_FREQUENTLY,
+        UNKNOWN
+    }
+
+    fun isAutonomousRepairing(pairingContext: Int): Boolean =
+        pairingContext == PAIRING_CONTEXT_REPAIRING
+
+    fun classifyScanFailure(errorCode: Int): ScanFailureKind = when (errorCode) {
+        1 -> ScanFailureKind.ALREADY_STARTED
+        2 -> ScanFailureKind.REGISTRATION_FAILED
+        3 -> ScanFailureKind.INTERNAL_ERROR
+        4 -> ScanFailureKind.FEATURE_UNSUPPORTED
+        5 -> ScanFailureKind.OUT_OF_HARDWARE_RESOURCES
+        6 -> ScanFailureKind.SCANNING_TOO_FREQUENTLY
+        else -> ScanFailureKind.UNKNOWN
+    }
+
+    fun scanFailureSuggestsBluetoothReset(errorCode: Int): Boolean =
+        when (classifyScanFailure(errorCode)) {
+            ScanFailureKind.REGISTRATION_FAILED,
+            ScanFailureKind.OUT_OF_HARDWARE_RESOURCES -> true
+            else -> false
+        }
+
+    fun scanFailureShouldAbortReconnectRetry(errorCode: Int): Boolean =
+        when (classifyScanFailure(errorCode)) {
+            ScanFailureKind.REGISTRATION_FAILED,
+            ScanFailureKind.OUT_OF_HARDWARE_RESOURCES,
+            ScanFailureKind.SCANNING_TOO_FREQUENTLY -> true
+            else -> false
+        }
+
+    fun formatScanFailure(context: Context, errorCode: Int): String =
+        when (classifyScanFailure(errorCode)) {
+            ScanFailureKind.ALREADY_STARTED ->
+                context.getString(R.string.log_scan_failed_already_started, errorCode)
+            ScanFailureKind.REGISTRATION_FAILED ->
+                context.getString(R.string.log_scan_failed_registration, errorCode)
+            ScanFailureKind.INTERNAL_ERROR ->
+                context.getString(R.string.log_scan_failed_internal, errorCode)
+            ScanFailureKind.FEATURE_UNSUPPORTED ->
+                context.getString(R.string.log_scan_failed_unsupported, errorCode)
+            ScanFailureKind.OUT_OF_HARDWARE_RESOURCES ->
+                context.getString(R.string.log_scan_failed_hw_resources, errorCode)
+            ScanFailureKind.SCANNING_TOO_FREQUENTLY ->
+                context.getString(R.string.log_scan_failed_too_frequent, errorCode)
+            ScanFailureKind.UNKNOWN ->
+                context.getString(R.string.log_scan_failed, errorCode)
+        }
+
+    /**
+     * Orders candidates by proximity to either the initial install timestamp or the
+     * current time, so both original installs and recent clear-data re-pairings are
+     * tested before middle timestamps.
+     */
+    fun prioritizeAutoExtractCandidates(
+        candidates: List<SnapBridgeIdSolver.Candidate>,
+        windowStartMs: Long,
+        windowEndMs: Long
+    ): List<SnapBridgeIdSolver.Candidate> =
+        candidates.sortedWith(
+            compareBy<SnapBridgeIdSolver.Candidate> { candidate ->
+                minOf(
+                    abs(candidate.seed - windowStartMs),
+                    abs(candidate.seed - windowEndMs)
+                )
+            }.thenBy { it.seed }
+        )
 
     /**
      * Case-insensitive exact match, or one name being a prefix of the other (some ROMs

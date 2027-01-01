@@ -26,6 +26,7 @@
     <!-- Permissions / Bluetooth gate -->
     <string name="permission_rationale">This app needs Bluetooth and location permissions to scan for and connect to your Nikon camera.</string>
     <string name="permission_grant">Grant permissions</string>
+    <string name="permission_open_settings">Open app settings</string>
     <string name="bt_required_message">Bluetooth is required to connect to the camera.</string>
     <string name="bt_enable">Enable Bluetooth</string>
     <string name="bt_open_settings">Open Bluetooth settings</string>
@@ -41,6 +42,8 @@
     <string name="btn_send_gps_now">Send GPS Now</string>
     <string name="status_label">Status: %1$s</string>
     <string name="status_service_running">Service running: %1$s</string>
+    <string name="status_yes">Yes</string>
+    <string name="status_no">No</string>
     <string name="gps_label">"GPS: "</string>
     <string name="gps_off_auto_start">Off (auto-starts after connecting)</string>
     <string name="gps_locating">Locating...</string>
@@ -95,6 +98,21 @@
 
     <!-- Pairing session logs -->
     <string name="log_scan_failed">Scan failed: %1$d</string>
+    <string name="log_scan_timed_out">Scan timed out</string>
+    <string name="log_scan_failed_already_started">Scan failed (%1$d): a scan is already running. Stop it and retry.</string>
+    <string name="log_scan_failed_registration">Scan failed (%1$d): the Bluetooth stack rejected scan registration. Toggle Bluetooth off/on or reboot the phone (especially after Android 17 / One UI 9 updates).</string>
+    <string name="log_scan_failed_internal">Scan failed (%1$d): internal Bluetooth error. Please retry.</string>
+    <string name="log_scan_failed_unsupported">Scan failed (%1$d): BLE scanning is not supported on this device.</string>
+    <string name="log_scan_failed_hw_resources">Scan failed (%1$d): Bluetooth scanner is out of hardware resources. Close other BLE apps, or toggle Bluetooth off/on.</string>
+    <string name="log_scan_failed_too_frequent">Scan failed (%1$d): scanning too frequently. Please wait a moment before retrying.</string>
+    <string name="log_autonomous_repairing_in_progress">System is re-pairing the camera automatically; please wait and confirm if prompted...</string>
+    <string name="log_autonomous_repairing_request">System re-pairing request received - confirm in the system dialog</string>
+    <string name="log_autonomous_repairing_failed">System re-pairing failed; pair the camera manually in System Settings -> Bluetooth if needed</string>
+    <string name="log_candidate_disconnected_testing_next">Candidate disconnected before stage 2; testing the next one in 1.5s...</string>
+    <string name="log_candidate_error_testing_next">Candidate failed (%1$s); testing the next one in 1.5s...</string>
+    <string name="log_fixed_id_mismatch_reconnect_hint">Camera expects device ID=0x%1$08X, which differs from the fixed ID (0x%2$08X). If SnapBridge data was reset, tap Auto Extract ID or re-pair.</string>
+    <string name="log_invalid_pairing_data_length">Ignoring malformed pairing data (%1$d bytes at step %2$d; expected 17 bytes)</string>
+    <string name="log_android17_scan_policy_enabled">Android 17+ detected: low-power screen-off reconnect scan enabled</string>
     <string name="log_bluetooth_scanner_unavailable">Bluetooth scanner unavailable</string>
     <string name="log_repairing_manual_hint">Re-pairing failed. Pair the camera manually in System Settings -> Bluetooth.</string>
     <string name="log_pairing_removed_or_failed">Pairing removed/failed</string>
@@ -131,7 +149,7 @@
     <string name="log_cannot_connect_hint">Cannot connect: make sure the camera is on and in pairing mode, then retry</string>
     <string name="log_stage1_sent_fixed_id">Pairing stage 1 sent (using fixed device ID=0x%1$08X)</string>
     <string name="log_stage1_sent">Pairing stage 1 sent</string>
-    <string name="log_autoextract_success">✅ Auto-extraction succeeded! The camera accepted the device ID %1$s; saved and continuing</string>
+    <string name="log_autoextract_success">Auto-extraction succeeded! The camera accepted the device ID %1$s; saved and continuing</string>
     <string name="log_salt_verification_failed">Salt verification failed - handshake aborted</string>
     <string name="log_stage3_sent">Pairing stage 3 sent</string>
     <string name="log_camera_serial">Camera serial: %1$s</string>
