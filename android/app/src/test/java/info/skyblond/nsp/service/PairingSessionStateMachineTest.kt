@@ -86,15 +86,11 @@ class PairingSessionStateMachineTest {
         tracker.beginCandidates("DEADBEEF", listOf(firstCandidate, secondCandidate))
         assertEquals(AutoExtractTracker.NextCandidateResult.Test(firstCandidate), tracker.nextCandidate())
 
-        assertTrue(tracker.shouldAdvanceOnEvent(userDisconnected = false))
         assertTrue(tracker.markAdvanceScheduled())
         assertFalse(tracker.markAdvanceScheduled())
-        assertFalse(tracker.shouldAdvanceOnEvent(userDisconnected = false))
-        assertFalse(tracker.shouldAdvanceOnEvent(userDisconnected = true))
-        assertFalse(tracker.shouldAdvanceOnEvent(userDisconnected = false, isNonFatalError = true))
 
         assertEquals(AutoExtractTracker.NextCandidateResult.Test(secondCandidate), tracker.nextCandidate())
-        assertTrue(tracker.shouldAdvanceOnEvent(userDisconnected = false))
+        assertTrue(tracker.markAdvanceScheduled())
     }
 
     @Test

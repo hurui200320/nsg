@@ -80,11 +80,6 @@ class AutoExtractTracker {
         return true
     }
 
-    fun shouldAdvanceOnEvent(
-        userDisconnected: Boolean,
-        isNonFatalError: Boolean = false
-    ): Boolean = isActive && !userDisconnected && !isNonFatalError && !advancePending
-
     fun markAdvanceScheduled(): Boolean {
         if (!isActive || advancePending) return false
         advancePending = true

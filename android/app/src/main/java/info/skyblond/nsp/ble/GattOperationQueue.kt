@@ -2,16 +2,19 @@ package info.skyblond.nsp.ble
 
 /**
  * Pure Kotlin FIFO queue enforcing a single in-flight GATT operation at a time,
- * with bounded retry backoff when the platform stack refuses a dispatch.
+ * with callback-identity matching, abandoned-timeout tracking, and bounded retry
+ * backoff when the platform stack refuses a dispatch.
  */
-class GattOperationQueue<T>(
-    private val maxAttempts: Int = 3,
-    private val baseRetryDelayMs: Long = 250L
+class GattOperationQueue<T, K>(
+    private val maxRetries: Int = 3,
+    private val baseRetryDelayMs: Long = 250L,
+    private val keySelector: (T) -> K
 ) {
-    private class Entry<T>(val operation: T, var attempts: Int = 0)
+    private class Entry<T>(val operation: T, var retries: Int = 0)
 
     private val pending = ArrayDeque<Entry<T>>()
     private var inFlightEntry: Entry<T>? = null
+    private val abandonedKeys = ArrayDeque<K>()
 
     val inFlight: T?
         get() = inFlightEntry?.operation
@@ -22,15 +25,32 @@ class GattOperationQueue<T>(
     val hasInFlight: Boolean
         get() = inFlightEntry != null
 
+    val abandonedCount: Int
+        get() = abandonedKeys.size
+
     sealed interface RefusalOutcome<T> {
         data class Retry<T>(
             val operation: T,
-            val attempt: Int,
+            val retryNumber: Int,
             val delayMs: Long
         ) : RefusalOutcome<T>
 
-        data class Exhausted<T>(val operation: T) : RefusalOutcome<T>
+        data class Exhausted<T>(
+            val operation: T,
+            val dropped: List<T>
+        ) : RefusalOutcome<T>
     }
+
+    sealed interface CallbackResult<out T> {
+        data class Completed<T>(val operation: T) : CallbackResult<T>
+        data object LateAbandoned : CallbackResult<Nothing>
+        data object Unexpected : CallbackResult<Nothing>
+    }
+
+    data class Cleared<T>(
+        val inFlight: T?,
+        val dropped: List<T>
+    )
 
     fun enqueue(operation: T) {
         pending.addLast(Entry(operation))
@@ -46,30 +66,49 @@ class GattOperationQueue<T>(
     fun onDispatchRefused(): RefusalOutcome<T>? {
         val entry = inFlightEntry ?: return null
         inFlightEntry = null
-        return if (entry.attempts < maxAttempts) {
-            entry.attempts++
+        return if (entry.retries < maxRetries) {
+            entry.retries++
             pending.addFirst(entry)
             RefusalOutcome.Retry(
                 operation = entry.operation,
-                attempt = entry.attempts,
-                delayMs = baseRetryDelayMs * entry.attempts
+                retryNumber = entry.retries,
+                delayMs = baseRetryDelayMs * entry.retries
             )
         } else {
+            val dropped = pending.map { it.operation }
             pending.clear()
-            RefusalOutcome.Exhausted(entry.operation)
+            RefusalOutcome.Exhausted(
+                operation = entry.operation,
+                dropped = dropped
+            )
         }
     }
 
-    fun onCallbackCompleted(): T? {
-        val completed = inFlightEntry?.operation
+    fun onTimeoutAbandon(expected: T): Boolean {
+        if (inFlightEntry?.operation !== expected) return false
         inFlightEntry = null
-        return completed
+        abandonedKeys.addLast(keySelector(expected))
+        return true
     }
 
-    fun clear(): T? {
+    fun onCallbackForKey(key: K): CallbackResult<T> {
+        if (abandonedKeys.remove(key)) {
+            return CallbackResult.LateAbandoned
+        }
+        val entry = inFlightEntry
+        if (entry != null && keySelector(entry.operation) == key) {
+            inFlightEntry = null
+            return CallbackResult.Completed(entry.operation)
+        }
+        return CallbackResult.Unexpected
+    }
+
+    fun clear(): Cleared<T> {
+        val previousInFlight = inFlightEntry?.operation
+        val dropped = pending.map { it.operation }
         pending.clear()
-        val cleared = inFlightEntry?.operation
+        abandonedKeys.clear()
         inFlightEntry = null
-        return cleared
+        return Cleared(inFlight = previousInFlight, dropped = dropped)
     }
 }

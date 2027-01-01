@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +108,7 @@ fun SavedCameraDialog(
                             )
                         }
                     }
-                    items(cameras, key = { it.name }) { camera ->
+                    itemsIndexed(cameras, key = { index, camera -> "${camera.name}#$index" }) { _, camera ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()

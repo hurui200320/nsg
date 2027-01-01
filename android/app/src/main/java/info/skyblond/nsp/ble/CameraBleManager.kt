@@ -49,17 +49,25 @@ class CameraBleManager(
         ) : GattOp(characteristicUuidRef)
     }
 
+    private data class OpKey(
+        val isDescriptor: Boolean,
+        val characteristicUuid: UUID
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val opQueue = GattOperationQueue<GattOp>(MAX_WRITE_ATTEMPTS, RETRY_BASE_DELAY_MS)
+    private val opQueue = GattOperationQueue<GattOp, OpKey>(
+        maxRetries = MAX_WRITE_RETRIES,
+        baseRetryDelayMs = RETRY_BASE_DELAY_MS
+    ) { op -> OpKey(isDescriptor = op is GattOp.WriteCccd, characteristicUuid = op.characteristicUuid) }
 
     private var gatt: BluetoothGatt? = null
-    private var pairCharacteristic: BluetoothGattCharacteristic? = null
-    private var not1Characteristic: BluetoothGattCharacteristic? = null
+    private var discoveryStarted = false
     private var servicesDiscovered = false
     private var sessionGeneration = 0L
 
     private var retryRunnable: Runnable? = null
     private var opWatchdogRunnable: Runnable? = null
+    private var mtuWatchdogRunnable: Runnable? = null
     private var discoveryWatchdogRunnable: Runnable? = null
 
     @Volatile
@@ -106,8 +114,7 @@ class CameraBleManager(
     private fun resetState() {
         cancelScheduledRunnables()
         opQueue.clear()
-        pairCharacteristic = null
-        not1Characteristic = null
+        discoveryStarted = false
         servicesDiscovered = false
     }
 
@@ -116,6 +123,8 @@ class CameraBleManager(
         retryRunnable = null
         opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
         opWatchdogRunnable = null
+        mtuWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        mtuWatchdogRunnable = null
         discoveryWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
         discoveryWatchdogRunnable = null
     }
@@ -162,8 +171,6 @@ class CameraBleManager(
                 emitError("CCCD descriptor missing for ${not1.uuid}")
                 return@runOnMain
             }
-            pairCharacteristic = pair
-            not1Characteristic = not1
             Log.d(
                 TAG,
                 "PAIR properties=${pair.properties} NOT1 properties=${not1.properties} " +
@@ -237,8 +244,9 @@ class CameraBleManager(
         val op = opQueue.beginNextDispatch() ?: return
         val gatt = this.gatt
         if (gatt == null || !isConnected) {
-            opQueue.clear()
+            val cleared = opQueue.clear()
             reportDisconnectedFailure(op)
+            failDroppedOperations(cleared.dropped, emitDescriptorError = op !is GattOp.WriteCccd)
             return
         }
         val gen = sessionGeneration
@@ -253,7 +261,7 @@ class CameraBleManager(
                 Log.w(
                     TAG,
                     "GATT refused ${op.characteristicUuid}: $statusLabel " +
-                        "(attempt ${outcome.attempt}/$MAX_WRITE_ATTEMPTS), retrying in ${outcome.delayMs}ms"
+                        "(retry ${outcome.retryNumber}/$MAX_WRITE_RETRIES), retrying in ${outcome.delayMs}ms"
                 )
                 retryRunnable?.let { mainHandler.removeCallbacks(it) }
                 val runnable = Runnable {
@@ -267,7 +275,7 @@ class CameraBleManager(
             is GattOperationQueue.RefusalOutcome.Exhausted -> {
                 Log.w(
                     TAG,
-                    "GATT rejected ${op.characteristicUuid}: $statusLabel after $MAX_WRITE_ATTEMPTS attempts"
+                    "GATT rejected ${op.characteristicUuid}: $statusLabel after ${MAX_WRITE_RETRIES + 1} attempts"
                 )
                 when (val failed = outcome.operation) {
                     is GattOp.WriteChar -> {
@@ -276,12 +284,30 @@ class CameraBleManager(
                     is GattOp.WriteCccd -> {
                         emitError(
                             "Descriptor write rejected for ${failed.characteristicUuid} " +
-                                "after $MAX_WRITE_ATTEMPTS attempts"
+                                "after ${MAX_WRITE_RETRIES + 1} attempts"
                         )
                     }
                 }
+                failDroppedOperations(outcome.dropped, emitDescriptorError = outcome.operation !is GattOp.WriteCccd)
             }
             null -> Unit
+        }
+    }
+
+    private fun failDroppedOperations(dropped: List<GattOp>, emitDescriptorError: Boolean) {
+        var descriptorErrorEmitted = false
+        for (op in dropped) {
+            when (op) {
+                is GattOp.WriteChar -> {
+                    listener.onEvent(BleEvent.WriteDone(op.characteristicUuid, BluetoothGatt.GATT_FAILURE))
+                }
+                is GattOp.WriteCccd -> {
+                    if (emitDescriptorError && !descriptorErrorEmitted) {
+                        descriptorErrorEmitted = true
+                        emitError("Queued descriptor write cancelled for ${op.characteristicUuid}")
+                    }
+                }
+            }
         }
     }
 
@@ -300,8 +326,7 @@ class CameraBleManager(
         opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
         val runnable = Runnable {
             opWatchdogRunnable = null
-            if (gen != sessionGeneration || opQueue.inFlight !== op) return@Runnable
-            opQueue.onCallbackCompleted()
+            if (gen != sessionGeneration || !opQueue.onTimeoutAbandon(op)) return@Runnable
             Log.w(TAG, "GATT op timed out: ${op.characteristicUuid}")
             when (op) {
                 is GattOp.WriteChar -> {
@@ -309,7 +334,8 @@ class CameraBleManager(
                     drainQueue()
                 }
                 is GattOp.WriteCccd -> {
-                    opQueue.clear()
+                    val cleared = opQueue.clear()
+                    failDroppedOperations(cleared.dropped, emitDescriptorError = false)
                     emitError("Descriptor write timed out for ${op.characteristicUuid}")
                 }
             }
@@ -378,12 +404,40 @@ class CameraBleManager(
         else -> "status=$code"
     }
 
-    private fun discoverServicesOnce(gatt: BluetoothGatt, gen: Long, retriesLeft: Int) {
-        if (servicesDiscovered || gatt !== this.gatt || gen != sessionGeneration) return
+    private fun armMtuWatchdog(gatt: BluetoothGatt, gen: Long) {
+        cancelMtuWatchdog()
+        val runnable = Runnable {
+            mtuWatchdogRunnable = null
+            if (gen != sessionGeneration || gatt !== this.gatt || servicesDiscovered || discoveryStarted) {
+                return@Runnable
+            }
+            Log.w(TAG, "MTU request timed out after ${MTU_TIMEOUT_MS}ms; continuing with default MTU")
+            discoverServicesOnce(gatt, gen, retriesLeft = 1)
+        }
+        mtuWatchdogRunnable = runnable
+        mainHandler.postDelayed(runnable, MTU_TIMEOUT_MS)
+    }
+
+    private fun cancelMtuWatchdog() {
+        mtuWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        mtuWatchdogRunnable = null
+    }
+
+    private fun discoverServicesOnce(
+        gatt: BluetoothGatt,
+        gen: Long,
+        retriesLeft: Int,
+        isRetry: Boolean = false
+    ) {
+        if (servicesDiscovered || (!isRetry && discoveryStarted) || gatt !== this.gatt || gen != sessionGeneration) {
+            return
+        }
+        discoveryStarted = true
         discoveryWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
         discoveryWatchdogRunnable = null
         val ok = gatt.discoverServices()
         if (!ok) {
+            discoveryStarted = false
             Log.w(TAG, "discoverServices returned false")
             emitError("Service discovery could not be started")
             return
@@ -393,7 +447,7 @@ class CameraBleManager(
             if (servicesDiscovered || gatt !== this.gatt || gen != sessionGeneration) return@Runnable
             if (retriesLeft > 0) {
                 Log.w(TAG, "Service discovery timed out; retrying once")
-                discoverServicesOnce(gatt, gen, retriesLeft - 1)
+                discoverServicesOnce(gatt, gen, retriesLeft - 1, isRetry = true)
             } else {
                 Log.w(TAG, "Service discovery timed out after retry; closing GATT")
                 sessionGeneration++
@@ -446,7 +500,9 @@ class CameraBleManager(
                     isConnected = true
                     val gen = sessionGeneration
                     listener.onEvent(BleEvent.Connected)
+                    armMtuWatchdog(gatt, gen)
                     if (!gatt.requestMtu(517)) {
+                        cancelMtuWatchdog()
                         Log.w(TAG, "requestMtu returned false; discovering services with default MTU")
                         discoverServicesOnce(gatt, gen, retriesLeft = 1)
                     }
@@ -469,6 +525,7 @@ class CameraBleManager(
     override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
         runOnMain {
             if (gatt !== this.gatt) return@runOnMain
+            cancelMtuWatchdog()
             Log.d(TAG, "onMtuChanged mtu=$mtu status=$status")
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 listener.onEvent(BleEvent.MtuChanged(mtu))
@@ -500,24 +557,41 @@ class CameraBleManager(
         status: Int
     ) {
         val descriptorUuid = descriptor.uuid
+        val charUuid = descriptor.characteristic?.uuid
         runOnMain {
             if (gatt !== this.gatt) return@runOnMain
-            Log.d(TAG, "onDescriptorWrite descriptor=$descriptorUuid status=$status")
-            opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
-            opWatchdogRunnable = null
-            val completed = opQueue.onCallbackCompleted()
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                opQueue.clear()
-                emitError("Descriptor write failed: status=$status")
+            if (charUuid == null) {
+                Log.w(TAG, "Ignoring descriptor write callback without characteristic: $descriptorUuid status=$status")
                 return@runOnMain
             }
-            if (completed is GattOp.WriteCccd) {
-                drainQueue()
-                if (!opQueue.hasInFlight && opQueue.pendingSize == 0 && completed.characteristicUuid == NOT1_UUID) {
-                    listener.onEvent(BleEvent.SubscriptionsEnabled)
+            Log.d(TAG, "onDescriptorWrite descriptor=$descriptorUuid char=$charUuid status=$status")
+            when (val result = opQueue.onCallbackForKey(OpKey(isDescriptor = true, characteristicUuid = charUuid))) {
+                is GattOperationQueue.CallbackResult.LateAbandoned -> {
+                    Log.d(TAG, "Ignoring late descriptor callback for abandoned op $charUuid (status=$status)")
+                    return@runOnMain
                 }
-            } else {
-                drainQueue()
+                is GattOperationQueue.CallbackResult.Unexpected -> {
+                    Log.w(
+                        TAG,
+                        "Ignoring unexpected descriptor callback for $charUuid " +
+                            "(inFlight=${opQueue.inFlight?.characteristicUuid})"
+                    )
+                    return@runOnMain
+                }
+                is GattOperationQueue.CallbackResult.Completed -> {
+                    opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+                    opWatchdogRunnable = null
+                    if (status != BluetoothGatt.GATT_SUCCESS) {
+                        val cleared = opQueue.clear()
+                        failDroppedOperations(cleared.dropped, emitDescriptorError = false)
+                        emitError("Descriptor write failed: status=$status")
+                        return@runOnMain
+                    }
+                    drainQueue()
+                    if (!opQueue.hasInFlight && opQueue.pendingSize == 0 && result.operation.characteristicUuid == NOT1_UUID) {
+                        listener.onEvent(BleEvent.SubscriptionsEnabled)
+                    }
+                }
             }
         }
     }
@@ -568,11 +642,26 @@ class CameraBleManager(
         runOnMain {
             if (gatt !== this.gatt) return@runOnMain
             Log.d(TAG, "onCharacteristicWrite $uuid status=$status")
-            opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
-            opWatchdogRunnable = null
-            opQueue.onCallbackCompleted()
-            listener.onEvent(BleEvent.WriteDone(uuid, status))
-            drainQueue()
+            when (opQueue.onCallbackForKey(OpKey(isDescriptor = false, characteristicUuid = uuid))) {
+                is GattOperationQueue.CallbackResult.LateAbandoned -> {
+                    Log.d(TAG, "Ignoring late write callback for abandoned op $uuid (status=$status)")
+                    return@runOnMain
+                }
+                is GattOperationQueue.CallbackResult.Unexpected -> {
+                    Log.w(
+                        TAG,
+                        "Ignoring unexpected write callback for $uuid " +
+                            "(inFlight=${opQueue.inFlight?.characteristicUuid})"
+                    )
+                    return@runOnMain
+                }
+                is GattOperationQueue.CallbackResult.Completed -> {
+                    opWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+                    opWatchdogRunnable = null
+                    listener.onEvent(BleEvent.WriteDone(uuid, status))
+                    drainQueue()
+                }
+            }
         }
     }
 
@@ -581,9 +670,10 @@ class CameraBleManager(
     }
 
     companion object {
-        private const val MAX_WRITE_ATTEMPTS = 3
+        private const val MAX_WRITE_RETRIES = 3
         private const val RETRY_BASE_DELAY_MS = 250L
         private const val OP_TIMEOUT_MS = 8_000L
+        private const val MTU_TIMEOUT_MS = 3_000L
         private const val DISCOVERY_TIMEOUT_MS = 6_000L
         const val GATT_CONN_TIMEOUT = 8
         const val GATT_CONN_TERMINATE_PEER_USER = 19
