@@ -107,6 +107,7 @@
     <string name="log_autonomous_repairing_in_progress">系统正在自动重新配对相机，请稍候并在弹窗中确认...</string>
     <string name="log_autonomous_repairing_request">收到系统自动重配对请求 - 请在系统弹窗中确认</string>
     <string name="log_autonomous_repairing_failed">系统自动重配对失败，如需请到系统 设置->蓝牙 中手动配对</string>
+    <string name="log_bond_key_missing">相机配对密钥丢失，请在系统 设置->蓝牙 中删除该相机后重新配对</string>
     <string name="log_candidate_disconnected_testing_next">候选在阶段 2 前断开连接，1.5 秒后测试下一个...</string>
     <string name="log_candidate_error_testing_next">候选连接出错（%1$s），1.5 秒后测试下一个...</string>
     <string name="log_fixed_id_mismatch_reconnect_hint">相机期望设备ID=0x%1$08X，与当前固定标识（0x%2$08X）不一致。若重置过 SnapBridge 数据，请点「自动提取标识」或重新配对。</string>

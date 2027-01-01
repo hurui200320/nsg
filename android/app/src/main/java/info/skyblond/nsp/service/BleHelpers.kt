@@ -63,7 +63,8 @@ object BleHelpers {
         }
     }
 
-    // Android 17 (API 37) autonomous re-pairing extras/constants (compileSdk is 36.1).
+    // Android 16/17 (API 36+/37) autonomous re-pairing constants (compileSdk is 36.1).
+    const val ACTION_KEY_MISSING = "android.bluetooth.device.action.KEY_MISSING"
     const val EXTRA_PAIRING_CONTEXT = "android.bluetooth.device.extra.PAIRING_CONTEXT"
     const val PAIRING_CONTEXT_UNKNOWN = -1
     const val PAIRING_CONTEXT_USER_PARTICIPATION_REQUESTED = 0
@@ -190,6 +191,31 @@ object BleHelpers {
         if (advertisedId == null) return false
         if (namesMatch(name, camera.name)) return true
         return advertisedId == camera.device || advertisedId == fixedDeviceId
+    }
+
+    /**
+     * Picks the best matching classic Bluetooth bond address from [bondedDevices]
+     * (each entry is `address to name`). Prefers [preferredClassicAddress] because
+     * some cameras keep their own advertised name in the system bond list instead of
+     * the controller name; falls back to name matching when absent.
+     */
+    fun selectBondedClassicAddress(
+        bondedDevices: Collection<Pair<String, String?>>,
+        preferredClassicAddress: String?,
+        bleName: String?,
+        savedCameraName: String?,
+        controllerName: String?
+    ): String? {
+        if (!preferredClassicAddress.isNullOrBlank()) {
+            bondedDevices.firstOrNull { (address, _) ->
+                address.equals(preferredClassicAddress, ignoreCase = true)
+            }?.let { return it.first }
+        }
+        return bondedDevices.firstOrNull { (_, name) ->
+            namesMatch(name, bleName) ||
+                namesMatch(name, savedCameraName) ||
+                namesMatch(name, controllerName)
+        }?.first
     }
 
     /**

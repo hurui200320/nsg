@@ -131,6 +131,18 @@ object PairingSessionDecisions {
         CLEAR_AND_FAIL_ERROR
     }
 
+    enum class KeyMissingAction {
+        CLEAR_AND_FAIL_ERROR,
+        LOG_ONLY
+    }
+
+    enum class BondCompletedAction {
+        RECONNECT_AFTER_BONDING,
+        FINISH_ON_BONDED,
+        IGNORE_ALREADY_HANDLED,
+        WAIT_FOR_HANDSHAKE
+    }
+
     fun decideHandshakeFailure(
         autoExtractActive: Boolean,
         userDisconnected: Boolean
@@ -157,5 +169,25 @@ object PairingSessionDecisions {
         } else {
             AutonomousBondNoneAction.CLEAR_AND_LOG_ONLY
         }
+    }
+
+    fun decideKeyMissingAction(
+        isAwaitingBond: Boolean,
+        currentStateIsBonding: Boolean,
+        autonomousRepairingInProgress: Boolean
+    ): KeyMissingAction = if (isAwaitingBond || currentStateIsBonding || autonomousRepairingInProgress) {
+        KeyMissingAction.CLEAR_AND_FAIL_ERROR
+    } else {
+        KeyMissingAction.LOG_ONLY
+    }
+
+    fun decideBondCompletedAction(
+        isAwaitingBond: Boolean,
+        pairingStep: Int
+    ): BondCompletedAction = when {
+        isAwaitingBond -> BondCompletedAction.RECONNECT_AFTER_BONDING
+        pairingStep == 5 -> BondCompletedAction.FINISH_ON_BONDED
+        pairingStep >= 6 -> BondCompletedAction.IGNORE_ALREADY_HANDLED
+        else -> BondCompletedAction.WAIT_FOR_HANDSHAKE
     }
 }

@@ -108,6 +108,7 @@
     <string name="log_autonomous_repairing_in_progress">System is re-pairing the camera automatically; please wait and confirm if prompted...</string>
     <string name="log_autonomous_repairing_request">System re-pairing request received - confirm in the system dialog</string>
     <string name="log_autonomous_repairing_failed">System re-pairing failed; pair the camera manually in System Settings -> Bluetooth if needed</string>
+    <string name="log_bond_key_missing">Camera pairing key is missing; remove the camera in System Settings -> Bluetooth and pair again</string>
     <string name="log_candidate_disconnected_testing_next">Candidate disconnected before stage 2; testing the next one in 1.5s...</string>
     <string name="log_candidate_error_testing_next">Candidate failed (%1$s); testing the next one in 1.5s...</string>
     <string name="log_fixed_id_mismatch_reconnect_hint">Camera expects device ID=0x%1$08X, which differs from the fixed ID (0x%2$08X). If SnapBridge data was reset, tap Auto Extract ID or re-pair.</string>

@@ -167,4 +167,60 @@ class PairingSessionStateMachineTest {
             )
         )
     }
+
+    @Test
+    fun keyMissingDecisionsHandleBondingAndIdleStates() {
+        assertEquals(
+            PairingSessionDecisions.KeyMissingAction.CLEAR_AND_FAIL_ERROR,
+            PairingSessionDecisions.decideKeyMissingAction(
+                isAwaitingBond = true,
+                currentStateIsBonding = false,
+                autonomousRepairingInProgress = false
+            )
+        )
+        assertEquals(
+            PairingSessionDecisions.KeyMissingAction.CLEAR_AND_FAIL_ERROR,
+            PairingSessionDecisions.decideKeyMissingAction(
+                isAwaitingBond = false,
+                currentStateIsBonding = true,
+                autonomousRepairingInProgress = false
+            )
+        )
+        assertEquals(
+            PairingSessionDecisions.KeyMissingAction.CLEAR_AND_FAIL_ERROR,
+            PairingSessionDecisions.decideKeyMissingAction(
+                isAwaitingBond = false,
+                currentStateIsBonding = false,
+                autonomousRepairingInProgress = true
+            )
+        )
+        assertEquals(
+            PairingSessionDecisions.KeyMissingAction.LOG_ONLY,
+            PairingSessionDecisions.decideKeyMissingAction(
+                isAwaitingBond = false,
+                currentStateIsBonding = false,
+                autonomousRepairingInProgress = false
+            )
+        )
+    }
+
+    @Test
+    fun bondCompletedDecisionsAreIdempotent() {
+        assertEquals(
+            PairingSessionDecisions.BondCompletedAction.RECONNECT_AFTER_BONDING,
+            PairingSessionDecisions.decideBondCompletedAction(isAwaitingBond = true, pairingStep = 5)
+        )
+        assertEquals(
+            PairingSessionDecisions.BondCompletedAction.FINISH_ON_BONDED,
+            PairingSessionDecisions.decideBondCompletedAction(isAwaitingBond = false, pairingStep = 5)
+        )
+        assertEquals(
+            PairingSessionDecisions.BondCompletedAction.IGNORE_ALREADY_HANDLED,
+            PairingSessionDecisions.decideBondCompletedAction(isAwaitingBond = false, pairingStep = 6)
+        )
+        assertEquals(
+            PairingSessionDecisions.BondCompletedAction.WAIT_FOR_HANDSHAKE,
+            PairingSessionDecisions.decideBondCompletedAction(isAwaitingBond = false, pairingStep = 2)
+        )
+    }
 }

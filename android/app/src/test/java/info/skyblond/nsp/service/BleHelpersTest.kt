@@ -167,4 +167,48 @@ class BleHelpersTest {
             BleHelpers.reconnectScanConfigFor(37, isScreenOn = false, batchSupported = false)
         )
     }
+
+    @Test
+    fun actionKeyMissingMatchesApiConstant() {
+        assertEquals("android.bluetooth.device.action.KEY_MISSING", BleHelpers.ACTION_KEY_MISSING)
+    }
+
+    @Test
+    fun selectBondedClassicAddressPrefersStoredAddressThenFallsBackToName() {
+        val bonded = listOf(
+            "11:22:33:44:55:66" to "Unrelated Headset",
+            "AA:BB:CC:DD:EE:02" to "Z_30_0000001",
+            "AA:BB:CC:DD:EE:03" to "Android_Test_0001"
+        )
+        assertEquals(
+            "AA:BB:CC:DD:EE:02",
+            BleHelpers.selectBondedClassicAddress(
+                bondedDevices = bonded,
+                preferredClassicAddress = "aa:bb:cc:dd:ee:02",
+                bleName = "Z7_2_1234567",
+                savedCameraName = "Z7_2_1234567",
+                controllerName = "Android_Test_0001"
+            )
+        )
+        assertEquals(
+            "AA:BB:CC:DD:EE:03",
+            BleHelpers.selectBondedClassicAddress(
+                bondedDevices = bonded,
+                preferredClassicAddress = null,
+                bleName = "Z7_2_1234567",
+                savedCameraName = "Z7_2_1234567",
+                controllerName = "Android_Test_0001"
+            )
+        )
+        assertEquals(
+            null,
+            BleHelpers.selectBondedClassicAddress(
+                bondedDevices = bonded,
+                preferredClassicAddress = "FF:FF:FF:FF:FF:FF",
+                bleName = "Z8_9999999",
+                savedCameraName = "Z8_9999999",
+                controllerName = "Android_Other_9999"
+            )
+        )
+    }
 }
