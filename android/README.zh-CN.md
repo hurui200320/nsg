@@ -76,14 +76,7 @@ cd android
 
 产物为 `app/build/outputs/apk/release/app-release-unsigned.apk`。
 
-推送 `v*` tag 时，release 工作流会自动构建、签名、校验并发布签名后的 `nsg.apk`。工作流需要以下仓库 secrets：
-
-| Secret | 含义 |
-| --- | --- |
-| `KEYSTORE_BASE64` | release keystore 的 Base64 |
-| `KEYSTORE_PASSWORD` | keystore 密码 |
-| `KEY_ALIAS` | key 别名 |
-| `KEY_PASSWORD` | key 密码 |
+如需在本地构建正式签名版 APK，请设置环境变量 `NSG_SIGN_RELEASE=true` 以及 `KEYSTORE_PATH`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 后运行 `./gradlew assembleRelease`（产物为 `app/build/outputs/apk/release/app-release.apk`）。目前正式版安装包均在本地构建签名后手动上传至 GitHub Releases。
 
 本应用是 [hurui200320/nsg](https://github.com/hurui200320/nsg) 的安卓实现。SnapBridge 配对协议基于 [gkoh/furble](https://github.com/gkoh/furble) 的逆向成果，设备标识恢复算法见 [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor)。
 

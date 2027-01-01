@@ -76,14 +76,7 @@ cd android
 
 The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
 
-Pushing a `v*` tag triggers the release workflow to build, sign, verify, and publish `nsg.apk`. The workflow requires these repository secrets:
-
-| Secret | Meaning |
-| --- | --- |
-| `KEYSTORE_BASE64` | Base64 of the release keystore |
-| `KEYSTORE_PASSWORD` | Keystore password |
-| `KEY_ALIAS` | Key alias |
-| `KEY_PASSWORD` | Key password |
+To build a signed release APK locally, set `NSG_SIGN_RELEASE=true` along with `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`, then run `./gradlew assembleRelease` (output: `app/build/outputs/apk/release/app-release.apk`). Official release APKs are currently built and signed locally and uploaded manually to GitHub Releases.
 
 This app is the Android implementation of [hurui200320/nsg](https://github.com/hurui200320/nsg), built on the SnapBridge protocol reverse engineering from [gkoh/furble](https://github.com/gkoh/furble) and the device-ID recovery algorithm in [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor).
 
