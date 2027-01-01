@@ -61,7 +61,7 @@ Open the top-right menu and choose **Advanced settings**. Most users never need 
 
 ## Compatibility & current version
 
-- **Current version**: 1.0.2
+- **Current version**: 1.0.3
 - **Cameras**: Tested on a Nikon Z7 II. Should work with any Nikon camera supporting SnapBridge Bluetooth smart-device mode (Z-mount mirrorless cameras and Bluetooth-enabled late DSLRs). Wi-Fi-only cameras are not supported.
 - **Phones**: Requires Android 7.0 (API 24) or newer. Tested on Huawei Mate 40 Pro and Huawei MatePad Pro 10.8.
 
