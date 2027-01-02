@@ -2,12 +2,11 @@ package info.skyblond.nsp.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +107,7 @@ fun SavedCameraDialog(
                             )
                         }
                     }
-                    itemsIndexed(cameras, key = { index, camera -> "${camera.name}#$index" }) { _, camera ->
+                    items(cameras, key = { it.address }) { camera ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -128,13 +127,13 @@ fun SavedCameraDialog(
                                     textAlign = TextAlign.Center
                                 )
                                 if (isDefault) {
-                                    Text(
-                                        text = stringResource(R.string.default_at_startup),
+                                        Text(
+                                            text = stringResource(R.string.default_at_startup),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                FlowRow(
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.Center
                                 ) {

@@ -145,6 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun ensureServiceStarted() {
+        if (startedService) return
         val context = getApplication<Application>()
         ContextCompat.startForegroundService(
             context,

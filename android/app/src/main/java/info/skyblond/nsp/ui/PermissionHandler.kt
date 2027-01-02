@@ -6,7 +6,6 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,34 +74,14 @@ fun PermissionHandler(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(RequiredPermissions.allGranted(context)) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        // Re-check actual system state instead of result.values.all { it }, which
-        // evaluates to true on an empty map when the permission dialog is cancelled.
-        val nowGranted = RequiredPermissions.allGranted(context)
-        val newlyGranted = !granted && nowGranted
-        granted = nowGranted
-        if (newlyGranted) {
+    ) { result ->
+        granted = result.values.all { it }
+        if (granted) {
             onPermissionsGranted?.invoke()
         }
-    }
-
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val nowGranted = RequiredPermissions.allGranted(context)
-                val newlyGranted = !granted && nowGranted
-                granted = nowGranted
-                if (newlyGranted) {
-                    onPermissionsGranted?.invoke()
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
@@ -116,17 +95,7 @@ fun PermissionHandler(
     } else {
         PermissionRationale(
             modifier = modifier,
-            onRequest = { launcher.launch(RequiredPermissions.runtime) },
-            onOpenSettings = {
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")
-                )
-                try {
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                }
-            }
+            onRequest = { launcher.launch(RequiredPermissions.runtime) }
         )
     }
 }
@@ -188,8 +157,7 @@ fun BluetoothEnableGate(
 @Composable
 private fun PermissionRationale(
     modifier: Modifier = Modifier,
-    onRequest: () -> Unit,
-    onOpenSettings: () -> Unit
+    onRequest: () -> Unit
 ) {
     Column(
         modifier = modifier
@@ -206,10 +174,6 @@ private fun PermissionRationale(
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onRequest) {
             Text(stringResource(R.string.permission_grant))
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(onClick = onOpenSettings) {
-            Text(stringResource(R.string.permission_open_settings))
         }
     }
 }

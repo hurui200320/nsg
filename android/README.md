@@ -1,72 +1,95 @@
-# NSG Android
+# nsg Android remote
 
 English | [中文](README.zh-CN.md)
 
-Use your Android phone to provide GPS location to a Nikon Z camera over Bluetooth, so every photo you take comes out geotagged. It runs quietly in the background and works alongside SnapBridge—you do not need to delete any existing pairing records.
+The Android app turns a spare phone into a GPS source for Nikon Z cameras. It connects over Bluetooth smart-device mode and continuously writes location data into the camera, so photos come out geotagged.
 
-## Features
+This is the Android part of [hurui200320/nsg](https://github.com/hurui200320/nsg). The SnapBridge pairing protocol was reverse engineered by [gkoh/furble](https://github.com/gkoh/furble). The device-ID recovery algorithm lives in [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor).
 
-- Pair with a new camera or reconnect to saved cameras (with an optional default camera for automatic connection on launch).
-- Automatically take over an existing SnapBridge pairing so you can switch between SnapBridge and NSG without removing pairings on either side.
-- Continuously send GPS and network location to your camera while keeping the connection alive in the background and reconnecting when the camera wakes up.
-- Built-in event log so you can follow connection and matching progress at a glance.
-- Follows your phone's system language (Chinese on Chinese systems, English otherwise).
+## Status
+
+The app works and is used regularly. The current version is 1.0.2.
+
+It has been tested on a Nikon Z7 II. In theory it should work with any Z camera that supports SnapBridge smart-device mode over Bluetooth. Only Bluetooth mode is implemented, so Z-mount mirrorless cameras and the last generation of DSLRs with Bluetooth are supported.
+
+Phones tested so far: Huawei Mate 40 Pro and Huawei MatePad Pro 10.8. The minimum Android version is 7.0 (API 24).
+
+## What it does
+
+- Pairs a new camera and lists nearby cameras.
+- Connects to saved cameras, including a default camera at startup.
+- Recovers the SnapBridge device identity from an existing pairing, so you can switch between SnapBridge and this app without deleting the pairing record.
+- Injects GPS and network location into the camera.
+- Keeps a foreground service alive in the background and reconnects when the camera comes back.
+- Shows a small log panel so connection and extraction progress are visible.
+- Follows the system language: Chinese on Chinese systems, English otherwise.
 
 ## Install
 
-Download `nsg.apk` from [Releases](https://github.com/hurui200320/nsg/releases) and install it.
+Download `nsg.apk` from [Releases](https://github.com/HowenXu/nsg/releases) and install it.
 
-On first launch, grant the requested permissions:
+On first launch, grant:
 
-- **Location** — used to obtain your GPS coordinates.
-- **Bluetooth** — used to connect to your camera.
-- **Notifications** — required to keep the background connection running.
-- **Battery optimization exemption** — on phones with aggressive battery management (especially many Chinese ROMs), also add the app to the autostart and background whitelist.
+- Location permission, used for GPS.
+- Bluetooth permission, used to connect to the camera.
+- Notification permission, needed by the foreground service.
+- Battery-optimisation exemption. On Chinese ROMs, also add the app to the autostart/background whitelist.
 
 ## Pair a camera
 
-### Camera already paired with SnapBridge
+### Camera already used with SnapBridge
 
-This is the most common case.
+This is the common case.
 
-1. Open the app and tap **Pair New Camera**.
-2. Select your camera from the list.
-3. Wait while the app automatically matches your camera's existing SnapBridge pairing record; progress appears in the log panel.
-4. Once connected, the status changes to **Ready**.
+1. Open the app and tap **Pair new camera**.
+2. Pick the camera from the list.
+3. If the camera already has a SnapBridge pairing record, the app runs the device-ID recovery automatically. The log panel shows the progress.
+4. When it finishes, the app connects and the status becomes **Ready**.
 
-*Note: If SnapBridge's data is cleared or the app is reinstalled, the previously stored fixed device ID becomes invalid. You do not need to delete any pairing records—simply tap "Pair New Camera" to connect again, and the app will automatically re-match it.*
+After that, use **Connect saved camera** for normal connections. Switching back to SnapBridge does not require deleting anything.
 
-### New pairing
+### New camera
 
-Tap **Pair New Camera**, select your camera, and confirm the Bluetooth pairing prompt on your phone.
+Tap **Pair new camera**, select the camera, and confirm the system Bluetooth pairing dialog.
 
-## Daily use
+## Use
 
-When the status shows **Ready**, your camera's LCD will display the GPS icon or coordinates. Photos taken from that point on will include location data in their EXIF information.
+Once the status is **Ready**, the camera LCD shows the GPS indicator or coordinates. Photos taken at that point should contain location data in EXIF.
 
-Once connected, you can switch to other apps or lock your phone. NSG stays active in the background, updates your location as you move, and reconnects automatically when your camera comes back in range.
+You can leave the app in the background. The foreground service keeps the connection alive and continues sending location updates at a low rate.
 
 ## Advanced settings
 
-Open the top-right menu and choose **Advanced settings**. Most users never need to change anything here.
+Open the three-dot menu and choose **Advanced settings**. Most people do not need to change anything here.
 
-- **Camera-side device name**: the controller name displayed on the camera (automatically generated in the SnapBridge format by default).
-- **Fixed device ID**: the 16-hex SnapBridge identity (filled in automatically after a successful match).
+- **Camera-side device name**: the controller name shown by the camera. It is generated in the SnapBridge format by default.
+- **Fixed device ID**: the complete 16-hex SnapBridge identity. The app fills it in after a successful extraction.
 
 ## Known issues
 
-- **Android 17 / Samsung scan failure**: Android 17 updated its Bluetooth pairing mechanism. Because the maintainer does not currently have an Android 17 device, on-device testing has not been possible yet, though the app already includes theoretical adaptations for it. On Samsung devices upgraded to Android 17 / One UI 9, you may encounter a scan registration failure (`Scan failed: 2`), often affecting SnapBridge at the same time; tap **Open Bluetooth settings** in the app to toggle Bluetooth off and back on, or reboot your phone, to recover. Feedback from Android 17 users via GitHub issues (with `adb logcat` logs) is welcome.
-- **Camera LCD coordinate display**: Nikon cameras sometimes display fractional minutes incorrectly (for example, showing `51.002'` as `51.2'`). This is a display-only quirk in the camera firmware; the coordinates saved inside photo EXIF data are accurate.
-- **Aggressive background killers**: On some Chinese Android ROMs, the system may still stop background apps unless battery optimization exemption and autostart whitelisting are both enabled.
+- Do not clear SnapBridge's data or reinstall it. It will generate a new identity and you will need to run the extraction again.
+- The Nikon camera LCD sometimes renders fractional minutes incorrectly. For example, `51.002'` may appear as `51.2'`. The EXIF value written to the photo is still correct.
+- Only Bluetooth smart-device mode is supported. Cameras that require Wi-Fi only are out of scope.
+- Some Chinese ROMs kill background services aggressively. The battery and autostart settings matter more than the app itself on those phones.
 
-## Compatibility & current version
+## Build
 
-- **Current version**: 1.0.3
-- **Cameras**: Tested on a Nikon Z7 II. Should work with any Nikon camera supporting SnapBridge Bluetooth smart-device mode (Z-mount mirrorless cameras and Bluetooth-enabled late DSLRs). Wi-Fi-only cameras are not supported.
-- **Phones**: Requires Android 7.0 (API 24) or newer. Tested on Huawei Mate 40 Pro and Huawei MatePad Pro 10.8.
+Local release builds are unsigned by default, so any clean checkout can build without a keystore:
 
-## Project info
+```bash
+cd android
+./gradlew assembleRelease
+```
 
-This app is the Android implementation of [hurui200320/nsg](https://github.com/hurui200320/nsg), built on the SnapBridge protocol reverse engineering from [gkoh/furble](https://github.com/gkoh/furble) and the device-ID recovery algorithm in [snapbridge-id-extractor](https://github.com/HowenXu/snapbridge-id-extractor).
+The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
 
-Licensed under the terms in the repository root. See [CONTRIBUTORS.md](../CONTRIBUTORS.md) for contributors.
+The release workflow builds, signs, verifies, and uploads a signed `nsg.apk` when a `v*` tag is pushed. The workflow needs these repository secrets:
+
+| Secret | Meaning |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64 of the release keystore |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias |
+| `KEY_PASSWORD` | Key password |
+
+The project is licensed under the terms in the repository root. See [CONTRIBUTORS.md](../CONTRIBUTORS.md) for contributors.

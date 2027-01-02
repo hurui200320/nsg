@@ -16,16 +16,20 @@ android {
         // Support Android 7 (API 24)+ so an old spare phone can act as the GPS device
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Release signing is opt-in via NSG_SIGN_RELEASE=true for local maintainer
-    // builds (alongside KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
-    // Local builds without NSG_SIGN_RELEASE keep signingConfig null so any clean
-    // checkout builds an unsigned APK without extra setup.
+    // Release signing is opt-in via NSG_SIGN_RELEASE=true, set only by
+    // .github/workflows/release.yml (job env, inherited by the Gradle step).
+    // GITHUB_ACTIONS is deliberately NOT used as the gate: it is true for
+    // every GitHub Actions run, so gating on it would force signing vars on
+    // unrelated CI jobs (tests, lint, debug builds) and break fork PRs that
+    // have no secrets. Local builds leave NSG_SIGN_RELEASE unset, so
+    // signingConfig stays null below and any clean checkout builds an
+    // unsigned APK without extra setup.
     // providers.environmentVariable keeps this configuration-cache safe.
     val signRelease = providers.environmentVariable("NSG_SIGN_RELEASE").orNull == "true"
     signingConfigs {

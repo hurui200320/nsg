@@ -4,7 +4,7 @@ import java.util.UUID
 
 sealed class BleEvent {
     data object Connected : BleEvent()
-    data class Disconnected(val status: Int = 0) : BleEvent()
+    data object Disconnected : BleEvent()
     data object ServicesDiscovered : BleEvent()
     data object SubscriptionsEnabled : BleEvent()
     data class MtuChanged(val mtu: Int) : BleEvent()

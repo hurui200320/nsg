@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import androidx.core.content.ContextCompat
 import info.skyblond.nsp.ble.GeoPayloadGenerator
 import info.skyblond.nsp.data.DiscoveredCamera
 import info.skyblond.nsp.data.PairedCamera
@@ -200,14 +199,6 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 pairingSession.writeGeo(payload)
                 updateServiceState(ConnectionState.Busy)
                 logEvent(getString(R.string.log_no_fix_sending_fallback))
-                geoTimeoutJob?.cancel()
-                geoTimeoutJob = serviceScope.launch {
-                    delay(10_000)
-                    if (state.value is ConnectionState.Busy) {
-                        updateServiceState(ConnectionState.Ready)
-                        logEvent(getString(R.string.log_gps_write_timeout))
-                    }
-                }
             }
         }
     }
@@ -294,18 +285,8 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
     private fun startLocationUpdates() {
         val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         locationManager = lm
-        val hasGps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            lm.hasProvider(LocationManager.GPS_PROVIDER)
-        } else {
-            @Suppress("DEPRECATION")
-            lm.getProvider(LocationManager.GPS_PROVIDER) != null
-        }
-        val hasNetwork = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            lm.hasProvider(LocationManager.NETWORK_PROVIDER)
-        } else {
-            @Suppress("DEPRECATION")
-            lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
-        }
+        val hasGps = lm.getProvider(LocationManager.GPS_PROVIDER) != null
+        val hasNetwork = lm.getProvider(LocationManager.NETWORK_PROVIDER) != null
         if (!hasGps && !hasNetwork) {
             _gpsState.value = GpsState()
             logEvent(getString(R.string.log_no_location_source))
@@ -321,56 +302,25 @@ class CameraConnectionService : Service(), NikonPairingSession.Host {
                 .filterNotNull().filter {
                     System.currentTimeMillis() - it.time < CACHED_LOCATION_TTL_MS }
                 .minByOrNull { it.accuracy }
-            lastLocation?.let { loc ->
-                _gpsState.update {
-                    it.copy(
-                        hasFix = true,
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        accuracyMeters = loc.accuracy,
-                        lastFixTime = loc.time
-                    )
-                }
-                sendGeo(loc)
-            }
+            lastLocation?.let(::sendGeo)
 
             if (hasGps) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.GPS_PROVIDER,
-                        GPS_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
-                        ContextCompat.getMainExecutor(this),
-                        locationListener
-                    )
-                } else {
-                    lm.requestLocationUpdates(
-                        LocationManager.GPS_PROVIDER,
-                        GPS_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
-                        locationListener,
-                        Looper.getMainLooper()
-                    )
-                }
+                lm.requestLocationUpdates(
+                    LocationManager.GPS_PROVIDER,
+                    GPS_UPDATE_INTERVAL_MS,
+                    GPS_UPDATE_MIN_DISTANCE_M,
+                    locationListener,
+                    Looper.getMainLooper()
+                )
             }
             if (hasNetwork) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    lm.requestLocationUpdates(
-                        LocationManager.NETWORK_PROVIDER,
-                        NETWORK_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
-                        ContextCompat.getMainExecutor(this),
-                        locationListener
-                    )
-                } else {
-                    lm.requestLocationUpdates(
-                        LocationManager.NETWORK_PROVIDER,
-                        NETWORK_UPDATE_INTERVAL_MS,
-                        GPS_UPDATE_MIN_DISTANCE_M,
-                        locationListener,
-                        Looper.getMainLooper()
-                    )
-                }
+                lm.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    NETWORK_UPDATE_INTERVAL_MS,
+                    GPS_UPDATE_MIN_DISTANCE_M,
+                    locationListener,
+                    Looper.getMainLooper()
+                )
             }
             logEvent(getString(R.string.log_location_tracking_enabled))
         } catch (e: SecurityException) {
