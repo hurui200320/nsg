@@ -87,7 +87,9 @@ class NikonPairingSession(
     private var idWriteTimeoutJob: kotlinx.coroutines.Job? = null
     private var handshakeTimeoutJob: kotlinx.coroutines.Job? = null
     private var bondingTimeoutJob: kotlinx.coroutines.Job? = null
+    private var bondingHintJob: kotlinx.coroutines.Job? = null
     private var bondPollJob: kotlinx.coroutines.Job? = null
+    private var classicDiscoveryDelayJob: kotlinx.coroutines.Job? = null
     private var pairingScanTimeoutJob: kotlinx.coroutines.Job? = null
     private var autoExtractTimeoutJob: kotlinx.coroutines.Job? = null
     private var autoExtractAdvanceJob: kotlinx.coroutines.Job? = null
@@ -95,6 +97,7 @@ class NikonPairingSession(
     private var discoveryRestartJob: kotlinx.coroutines.Job? = null
     private var isAwaitingBond: Boolean = false
     private var autonomousRepairingInProgress: Boolean = false
+    private var autonomousRepairingDevice: BluetoothDevice? = null
     private var classicDevice: BluetoothDevice? = null
     private var classicBondComplete: Boolean = false
     private var classicBondedAddress: String? = null
@@ -172,6 +175,7 @@ class NikonPairingSession(
                         BluetoothDevice.BOND_BONDING -> {
                             if (isAutonomous) {
                                 autonomousRepairingInProgress = true
+                                autonomousRepairingDevice = device
                                 host.log(context.getString(R.string.log_autonomous_repairing_in_progress))
                             }
                             host.updateState(ConnectionState.Bonding)
@@ -189,24 +193,17 @@ class NikonPairingSession(
                                 )
                             ) {
                                 PairingSessionDecisions.AutonomousBondNoneAction.CLEAR_AND_FAIL_ERROR -> {
-                                    autonomousRepairingInProgress = false
-                                    reBondAfterRemoval = false
-                                    isAwaitingBond = false
-                                    cancelBondPolling()
-                                    bondingTimeoutJob?.cancel()
-                                    bondingTimeoutJob = null
                                     val msg = context.getString(R.string.log_autonomous_repairing_failed)
                                     Log.w(TAG, "Autonomous re-pairing failed for ${device.address}")
-                                    host.log(msg)
-                                    host.updateState(ConnectionState.Error(msg))
+                                    failBondingSession(logMessage = msg, errorReason = msg)
                                     return
                                 }
                                 PairingSessionDecisions.AutonomousBondNoneAction.CLEAR_AND_LOG_ONLY -> {
                                     autonomousRepairingInProgress = false
+                                    autonomousRepairingDevice = null
                                     reBondAfterRemoval = false
-                                    cancelBondPolling()
-                                    bondingTimeoutJob?.cancel()
-                                    bondingTimeoutJob = null
+                                    cancelBondingTimers()
+                                    stopClassicDiscovery()
                                     Log.w(TAG, "Autonomous re-pairing failed for ${device.address}")
                                     host.log(context.getString(R.string.log_autonomous_repairing_failed))
                                     return
@@ -220,9 +217,18 @@ class NikonPairingSession(
                                 val created = device.createBond()
                                 Log.d(TAG, "createBond() after removal returned $created")
                                 if (created) {
+                                    armBondingTimeout()
+                                    armBondingHint(
+                                        delayMs = PAIRING_CONFIRM_HINT_MS,
+                                        condition = { isAwaitingBond && classicDevice == device },
+                                        messageRes = R.string.log_pairing_request_not_confirmed
+                                    )
                                     startBondPolling(device)
                                 } else {
-                                    host.log(context.getString(R.string.log_repairing_manual_hint))
+                                    failBondingSession(
+                                        logMessage = context.getString(R.string.log_repairing_manual_hint),
+                                        errorReason = context.getString(R.string.error_classic_pairing_failed)
+                                    )
                                 }
                                 return
                             }
@@ -237,7 +243,6 @@ class NikonPairingSession(
                     if (!isRelevantBondDevice(device)) return
                     val msg = context.getString(R.string.log_bond_key_missing)
                     Log.w(TAG, "Bond key missing reported for ${device?.address}")
-                    host.log(msg)
                     when (
                         PairingSessionDecisions.decideKeyMissingAction(
                             isAwaitingBond = isAwaitingBond,
@@ -246,17 +251,13 @@ class NikonPairingSession(
                         )
                     ) {
                         PairingSessionDecisions.KeyMissingAction.CLEAR_AND_FAIL_ERROR -> {
-                            autonomousRepairingInProgress = false
-                            reBondAfterRemoval = false
-                            isAwaitingBond = false
-                            cancelBondPolling()
-                            bondingTimeoutJob?.cancel()
-                            bondingTimeoutJob = null
-                            host.updateState(ConnectionState.Error(msg))
+                            failBondingSession(logMessage = msg, errorReason = msg)
                         }
                         PairingSessionDecisions.KeyMissingAction.LOG_ONLY -> {
                             autonomousRepairingInProgress = false
+                            autonomousRepairingDevice = null
                             reBondAfterRemoval = false
+                            host.log(msg)
                         }
                     }
                 }
@@ -277,6 +278,7 @@ class NikonPairingSession(
                     )
                     if (BleHelpers.isAutonomousRepairing(pairingContext)) {
                         autonomousRepairingInProgress = true
+                        autonomousRepairingDevice = device
                         host.log(context.getString(R.string.log_autonomous_repairing_request))
                         return
                     }
@@ -307,11 +309,64 @@ class NikonPairingSession(
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
         }
 
-    private fun isRelevantBondDevice(device: BluetoothDevice?): Boolean {
-        val address = device?.address ?: return false
-        return address.equals(currentDevice?.address, ignoreCase = true) ||
-            address.equals(classicDevice?.address, ignoreCase = true) ||
-            address.equals(savedCamera?.classicAddress, ignoreCase = true)
+    private fun isRelevantBondDevice(device: BluetoothDevice?): Boolean =
+        BleHelpers.isRelevantBondAddress(
+            device?.address,
+            currentDevice?.address,
+            classicDevice?.address,
+            savedCamera?.classicAddress,
+            classicBondedAddress,
+            autonomousRepairingDevice?.address
+        )
+
+    private fun cancelBondingTimers() {
+        bondingTimeoutJob?.cancel()
+        bondingTimeoutJob = null
+        bondingHintJob?.cancel()
+        bondingHintJob = null
+        bondPollJob?.cancel()
+        bondPollJob = null
+        classicDiscoveryDelayJob?.cancel()
+        classicDiscoveryDelayJob = null
+    }
+
+    private fun armBondingTimeout(
+        logMessage: String = context.getString(R.string.log_pairing_timeout),
+        errorReason: String = "Classic bonding timed out"
+    ) {
+        bondingTimeoutJob?.cancel()
+        bondingTimeoutJob = scope.launch {
+            delay(BONDING_TIMEOUT_MS)
+            if (isAwaitingBond && !userDisconnected) {
+                Log.w(TAG, "Bonding did not complete within ${BONDING_TIMEOUT_MS / 1_000}s")
+                failBondingSession(logMessage = logMessage, errorReason = errorReason)
+            }
+        }
+    }
+
+    private fun armBondingHint(
+        delayMs: Long,
+        condition: () -> Boolean,
+        messageRes: Int
+    ) {
+        bondingHintJob?.cancel()
+        bondingHintJob = scope.launch {
+            delay(delayMs)
+            if (!userDisconnected && condition()) {
+                host.log(context.getString(messageRes))
+            }
+        }
+    }
+
+    private fun failBondingSession(logMessage: String, errorReason: String) {
+        isAwaitingBond = false
+        autonomousRepairingInProgress = false
+        autonomousRepairingDevice = null
+        reBondAfterRemoval = false
+        cancelBondingTimers()
+        stopClassicDiscovery()
+        host.log(logMessage)
+        host.updateState(ConnectionState.Error(errorReason))
     }
 
     /**
@@ -320,13 +375,18 @@ class NikonPairingSession(
      * so concurrent delivery from both paths is idempotent.
      */
     private fun handleBondCompleted(address: String) {
+        val prevAutonomousAddress = autonomousRepairingDevice?.address
         autonomousRepairingInProgress = false
-        cancelBondPolling()
-        bondingTimeoutJob?.cancel()
-        bondingTimeoutJob = null
+        autonomousRepairingDevice = null
+        cancelBondingTimers()
         if (
-            address.equals(classicDevice?.address, ignoreCase = true) ||
-            address.equals(savedCamera?.classicAddress, ignoreCase = true)
+            BleHelpers.isRelevantBondAddress(
+                address,
+                classicDevice?.address,
+                savedCamera?.classicAddress,
+                classicBondedAddress,
+                prevAutonomousAddress
+            )
         ) {
             Log.d(TAG, "Classic Bluetooth device bonded; will use it for the BLE connection")
             classicBondComplete = true
@@ -375,6 +435,12 @@ class NikonPairingSession(
                 }
             }
             Log.w(TAG, "Bond poll: ${device.address} did not bond within 90s")
+            if (isAwaitingBond && !userDisconnected) {
+                failBondingSession(
+                    logMessage = context.getString(R.string.log_pairing_timeout),
+                    errorReason = "Classic bonding timed out"
+                )
+            }
         }
     }
 
@@ -414,15 +480,14 @@ class NikonPairingSession(
     fun dispose() {
         userDisconnected = true
         autonomousRepairingInProgress = false
+        autonomousRepairingDevice = null
         isAwaitingBond = false
         classicBondedAddress = null
-        cancelBondPolling()
+        cancelBondingTimers()
         cancelHandshakeTimeout()
         cancelAutoExtractAndRestoreFixedId()
         idWriteTimeoutJob?.cancel()
         idWriteTimeoutJob = null
-        bondingTimeoutJob?.cancel()
-        bondingTimeoutJob = null
         pairingScanTimeoutJob?.cancel()
         pairingScanTimeoutJob = null
         reconnectDelayJob?.cancel()
@@ -465,7 +530,12 @@ class NikonPairingSession(
             userDisconnected = false
             geoRejectRetryCount = 0
             classicBondedAddress = null
-            cancelBondPolling()
+            autonomousRepairingInProgress = false
+            autonomousRepairingDevice = null
+            isAwaitingBond = false
+            reBondAfterRemoval = false
+            cancelBondingTimers()
+            stopClassicDiscovery()
             reconnectDelayJob?.cancel()
             reconnectDelayJob = null
             cancelHandshakeTimeout()
@@ -601,7 +671,12 @@ class NikonPairingSession(
             userDisconnected = false
             geoRejectRetryCount = 0
             classicBondedAddress = camera.classicAddress
-            cancelBondPolling()
+            autonomousRepairingInProgress = false
+            autonomousRepairingDevice = null
+            isAwaitingBond = false
+            reBondAfterRemoval = false
+            cancelBondingTimers()
+            stopClassicDiscovery()
             reconnectDelayJob?.cancel()
             reconnectDelayJob = null
             cancelHandshakeTimeout()
@@ -1112,10 +1187,11 @@ class NikonPairingSession(
     fun disconnect() {
         userDisconnected = true
         autonomousRepairingInProgress = false
+        autonomousRepairingDevice = null
         isAwaitingBond = false
         classicBondedAddress = null
         geoRejectRetryCount = 0
-        cancelBondPolling()
+        cancelBondingTimers()
         cancelHandshakeTimeout()
         cancelAutoExtractAndRestoreFixedId()
         reconnectDelayJob?.cancel()
@@ -1125,8 +1201,6 @@ class NikonPairingSession(
         activeReconnectScanConfig = null
         idWriteTimeoutJob?.cancel()
         idWriteTimeoutJob = null
-        bondingTimeoutJob?.cancel()
-        bondingTimeoutJob = null
         pairingScanTimeoutJob?.cancel()
         pairingScanTimeoutJob = null
         reconnectScanCycleJob?.cancel()
@@ -1640,19 +1714,28 @@ class NikonPairingSession(
             host.log(context.getString(R.string.log_autonomous_repairing_in_progress))
             host.updateState(ConnectionState.Bonding)
             isAwaitingBond = true
-            startBondPolling(classicDevice ?: bleDevice)
-            bondingTimeoutJob?.cancel()
-            bondingTimeoutJob = scope.launch {
-                delay(90_000)
-                if (isAwaitingBond) {
-                    Log.w(TAG, "Autonomous re-pairing did not complete within 90s")
-                    host.log(context.getString(R.string.log_pairing_timeout))
-                    isAwaitingBond = false
-                    autonomousRepairingInProgress = false
-                    cancelBondPolling()
-                    host.updateState(ConnectionState.Error("Classic bonding timed out"))
-                }
+            val targetAddress = BleHelpers.selectAutonomousBondTargetAddress(
+                autonomousRepairingAddress = autonomousRepairingDevice?.address,
+                classicDeviceAddress = classicDevice?.address,
+                savedClassicAddress = savedCamera?.classicAddress,
+                classicBondedAddress = classicBondedAddress,
+                bleAddress = bleDevice.address
+            )
+            val bondTarget = when {
+                targetAddress.equals(autonomousRepairingDevice?.address, ignoreCase = true) ->
+                    autonomousRepairingDevice ?: bleDevice
+                targetAddress.equals(classicDevice?.address, ignoreCase = true) ->
+                    classicDevice ?: bleDevice
+                else -> targetAddress?.let { addr ->
+                    try {
+                        remoteDevice(addr)
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                } ?: bleDevice
             }
+            armBondingTimeout()
+            startBondPolling(bondTarget)
             return
         }
         Log.d(TAG, "No bonded classic device found, running classic pairing")
@@ -1664,29 +1747,20 @@ class NikonPairingSession(
         isAwaitingBond = true
         Log.d(TAG, "Not bonded yet; disconnecting BLE GATT to allow classic pairing")
         bleManager?.disconnect()
-        bondingTimeoutJob?.cancel()
-        bondingTimeoutJob = scope.launch {
-            delay(90_000)
-            if (isAwaitingBond) {
-                Log.w(TAG, "Bonding did not complete within 90s")
-                host.log(context.getString(R.string.log_pairing_timeout))
-                isAwaitingBond = false
-                stopClassicDiscovery()
-                host.updateState(ConnectionState.Error("Classic bonding timed out"))
-            }
-        }
+        armBondingTimeout()
         // Give the camera a moment to switch to classic mode after the BLE handshake
         // before scanning for it over classic Bluetooth.
-        scope.launch {
+        classicDiscoveryDelayJob?.cancel()
+        classicDiscoveryDelayJob = scope.launch {
             delay(1_500)
-            if (isAwaitingBond) startClassicDiscovery()
+            if (isAwaitingBond && !userDisconnected) startClassicDiscovery()
         }
     }
 
     private fun onBonded() {
-        cancelBondPolling()
-        bondingTimeoutJob?.cancel()
-        bondingTimeoutJob = null
+        autonomousRepairingInProgress = false
+        autonomousRepairingDevice = null
+        cancelBondingTimers()
         stopClassicDiscovery()
         isAwaitingBond = false
         Log.d(TAG, "onBonded: mode=$pairingMode")
@@ -1764,6 +1838,9 @@ class NikonPairingSession(
 
     @SuppressLint("MissingPermission")
     private fun startClassicDiscovery() {
+        if (!isAwaitingBond || userDisconnected) {
+            return
+        }
         val adapter = bluetoothAdapter
         if (adapter == null) {
             Log.e(TAG, "BluetoothAdapter is null, cannot start classic discovery")
@@ -1783,22 +1860,20 @@ class NikonPairingSession(
                     }
                     BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
                         Log.d(TAG, "Classic discovery finished")
-                        if (isAwaitingBond || host.currentState() == ConnectionState.Bonding) {
+                        if (isAwaitingBond && !userDisconnected) {
                             Log.d(TAG, "Discovery finished while still awaiting bond; restarting in 1s")
                             discoveryRestartJob?.cancel()
                             discoveryRestartJob = scope.launch {
                                 delay(1_000)
-                                startClassicDiscovery()
+                                if (isAwaitingBond && !userDisconnected) {
+                                    startClassicDiscovery()
+                                }
                             }
                         }
                     }
                     BluetoothDevice.ACTION_FOUND -> {
-                        val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                        }
+                        if (!isAwaitingBond || userDisconnected) return
+                        val found = extractBluetoothDevice(intent)
                         val foundName = intent.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: found?.name
                         Log.d(TAG, "Classic discovery found: ${found?.address} name=$foundName")
                         if (found == null) return
@@ -1820,19 +1895,22 @@ class NikonPairingSession(
                                     host.log(context.getString(R.string.log_stale_pairing_removing))
                                     reBondAfterRemoval = true
                                     classicDevice = found
-                                    bondingTimeoutJob?.cancel()
-                                    bondingTimeoutJob = scope.launch {
-                                        delay(15_000)
-                                        if (isAwaitingBond && classicDevice == found && reBondAfterRemoval) {
-                                            host.log(context.getString(R.string.log_stale_pairing_remove_timeout))
-                                        }
+                                    if (bondingTimeoutJob?.isActive != true) {
+                                        armBondingTimeout()
                                     }
+                                    armBondingHint(
+                                        delayMs = STALE_BOND_REMOVE_HINT_MS,
+                                        condition = { isAwaitingBond && classicDevice == found && reBondAfterRemoval },
+                                        messageRes = R.string.log_stale_pairing_remove_timeout
+                                    )
                                     @Suppress("MissingPermission")
                                     val removed = removeBondCompat(found)
                                     Log.d(TAG, "removeBond() returned $removed")
                                     if (!removed) {
-                                        reBondAfterRemoval = false
-                                        host.log(context.getString(R.string.log_stale_pairing_remove_failed))
+                                        failBondingSession(
+                                            logMessage = context.getString(R.string.log_stale_pairing_remove_failed),
+                                            errorReason = context.getString(R.string.error_classic_pairing_failed)
+                                        )
                                     }
                                     return
                                 }
@@ -1846,13 +1924,12 @@ class NikonPairingSession(
                                 return
                             }
                             host.log(context.getString(R.string.log_found_camera_requesting_pairing, foundName ?: found.address))
-                            bondingTimeoutJob?.cancel()
-                            bondingTimeoutJob = scope.launch {
-                                delay(PAIRING_CONFIRM_HINT_MS)
-                                if (isAwaitingBond && classicDevice == found) {
-                                    host.log(context.getString(R.string.log_pairing_request_not_confirmed))
-                                }
-                            }
+                            armBondingTimeout()
+                            armBondingHint(
+                                delayMs = PAIRING_CONFIRM_HINT_MS,
+                                condition = { isAwaitingBond && classicDevice == found },
+                                messageRes = R.string.log_pairing_request_not_confirmed
+                            )
                             @Suppress("MissingPermission")
                             val created = found.createBond()
                             Log.d(TAG, "createBond() from discovery returned $created")
@@ -1861,31 +1938,23 @@ class NikonPairingSession(
                                 startBondPolling(found)
                             } else {
                                 cancelBondPolling()
-                                bondingTimeoutJob?.cancel()
+                                bondingHintJob?.cancel()
+                                bondingHintJob = null
                                 classicDiscoveryRetryCount++
                                 if (classicDiscoveryRetryCount >= MAX_CLASSIC_RETRIES) {
                                     Log.w(TAG, "createBond kept failing, giving up classic pairing")
-                                    host.log(
-                                        context.getString(R.string.log_repeated_pairing_failures)
+                                    failBondingSession(
+                                        logMessage = context.getString(R.string.log_repeated_pairing_failures),
+                                        errorReason = context.getString(R.string.error_classic_pairing_failed)
                                     )
-                                    isAwaitingBond = false
-                                    stopClassicDiscovery()
-                                    host.updateState(ConnectionState.Error(context.getString(R.string.error_classic_pairing_failed)))
                                     return
                                 }
-                                scope.launch {
+                                classicDiscoveryDelayJob?.cancel()
+                                classicDiscoveryDelayJob = scope.launch {
                                     delay(3_000)
-                                    if (isAwaitingBond && classicDevice == found) {
+                                    if (isAwaitingBond && !userDisconnected && classicDevice == found) {
                                         Log.w(TAG, "createBond returned false, retrying discovery")
                                         host.log(context.getString(R.string.log_pairing_request_failed_retry))
-                                        // Re-arm the pairing timeout for this retry.
-                                        bondingTimeoutJob?.cancel()
-                                        bondingTimeoutJob = scope.launch {
-                                            delay(PAIRING_CONFIRM_HINT_MS)
-                                            if (isAwaitingBond && classicDevice == found) {
-                                                host.log(context.getString(R.string.log_pairing_request_not_confirmed))
-                                            }
-                                        }
                                         startClassicDiscovery()
                                     }
                                 }
@@ -1913,7 +1982,9 @@ class NikonPairingSession(
             discoveryRestartJob?.cancel()
             discoveryRestartJob = scope.launch {
                 delay(2_000)
-                startClassicDiscovery()
+                if (isAwaitingBond && !userDisconnected) {
+                    startClassicDiscovery()
+                }
             }
         }
     }
@@ -1921,6 +1992,7 @@ class NikonPairingSession(
     @SuppressLint("MissingPermission")
     private fun stopClassicDiscovery() {
         discoveryRestartJob?.cancel()
+        discoveryRestartJob = null
         discoveryReceiver?.let {
             try {
                 context.unregisterReceiver(it)
@@ -2004,6 +2076,8 @@ class NikonPairingSession(
         const val HANDSHAKE_STEP_TIMEOUT_MS = 10_000L
         const val BOND_POLL_INTERVAL_MS = 300L
         const val BOND_POLL_MAX_ATTEMPTS = 300
+        const val BONDING_TIMEOUT_MS = 90_000L
+        const val STALE_BOND_REMOVE_HINT_MS = 15_000L
         const val PAIRING_CONFIRM_HINT_MS = 60_000L
     }
 }

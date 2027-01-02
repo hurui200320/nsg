@@ -211,4 +211,64 @@ class BleHelpersTest {
             )
         )
     }
+
+    @Test
+    fun isRelevantBondAddressMatchesAnyKnownAddressIgnoringCase() {
+        assertTrue(
+            BleHelpers.isRelevantBondAddress(
+                candidateAddress = "aa:bb:cc:dd:ee:04",
+                "AA:BB:CC:DD:EE:01",
+                null,
+                "   ",
+                "AA:BB:CC:DD:EE:04"
+            )
+        )
+        assertFalse(BleHelpers.isRelevantBondAddress(null, "AA:BB:CC:DD:EE:01"))
+        assertFalse(BleHelpers.isRelevantBondAddress("  ", "AA:BB:CC:DD:EE:01"))
+        assertFalse(BleHelpers.isRelevantBondAddress("FF:FF:FF:FF:FF:FF", "AA:BB:CC:DD:EE:01", null))
+    }
+
+    @Test
+    fun selectAutonomousBondTargetAddressFollowsClassicPriorityOrder() {
+        assertEquals(
+            "AA:00:00:00:00:01",
+            BleHelpers.selectAutonomousBondTargetAddress(
+                autonomousRepairingAddress = "AA:00:00:00:00:01",
+                classicDeviceAddress = "AA:00:00:00:00:02",
+                savedClassicAddress = "AA:00:00:00:00:03",
+                classicBondedAddress = "AA:00:00:00:00:04",
+                bleAddress = "AA:00:00:00:00:05"
+            )
+        )
+        assertEquals(
+            "AA:00:00:00:00:03",
+            BleHelpers.selectAutonomousBondTargetAddress(
+                autonomousRepairingAddress = null,
+                classicDeviceAddress = " ",
+                savedClassicAddress = "AA:00:00:00:00:03",
+                classicBondedAddress = "AA:00:00:00:00:04",
+                bleAddress = "AA:00:00:00:00:05"
+            )
+        )
+        assertEquals(
+            "AA:00:00:00:00:04",
+            BleHelpers.selectAutonomousBondTargetAddress(
+                autonomousRepairingAddress = null,
+                classicDeviceAddress = null,
+                savedClassicAddress = null,
+                classicBondedAddress = "AA:00:00:00:00:04",
+                bleAddress = "AA:00:00:00:00:05"
+            )
+        )
+        assertEquals(
+            "AA:00:00:00:00:05",
+            BleHelpers.selectAutonomousBondTargetAddress(
+                autonomousRepairingAddress = null,
+                classicDeviceAddress = null,
+                savedClassicAddress = null,
+                classicBondedAddress = null,
+                bleAddress = "AA:00:00:00:00:05"
+            )
+        )
+    }
 }

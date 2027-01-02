@@ -252,6 +252,7 @@ class CameraBleManager(
         val gen = sessionGeneration
         val (accepted, statusLabel) = dispatchOp(gatt, op)
         if (accepted) {
+            opQueue.onDispatchAccepted()
             Log.d(TAG, "GATT op accepted: ${op.characteristicUuid}")
             armOpWatchdog(gen, op)
             return

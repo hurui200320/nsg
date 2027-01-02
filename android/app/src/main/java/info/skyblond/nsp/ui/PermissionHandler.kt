@@ -177,7 +177,10 @@ fun BluetoothEnableGate(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = {
-                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                try {
+                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                } catch (_: Exception) {
+                }
             }) {
                 Text(stringResource(R.string.bt_open_settings))
             }

@@ -32,6 +32,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private var startedService = false
+    private var isServiceBindingRequested = false
     private val serviceJobs = mutableListOf<Job>()
 
     private val serviceConnection = object : ServiceConnection {
@@ -59,17 +60,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             startedService = true
         }
-        context.bindService(
+        if (isServiceBindingRequested) {
+            return
+        }
+        val bound = context.bindService(
             Intent(context, CameraConnectionService::class.java),
             serviceConnection,
             Context.BIND_AUTO_CREATE
         )
+        isServiceBindingRequested = bound
     }
 
     fun unbindService() {
         val context = getApplication<Application>()
         try {
-            service?.let { context.unbindService(serviceConnection) }
+            if (isServiceBindingRequested) {
+                isServiceBindingRequested = false
+                context.unbindService(serviceConnection)
+            }
         } catch (_: IllegalArgumentException) {
             // already unbound
         } finally {
@@ -78,6 +86,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             service = null
             _uiState.update { it.copy(serviceBound = false) }
         }
+    }
+
+    override fun onCleared() {
+        unbindService()
+        super.onCleared()
     }
 
     private fun collectServiceData() {

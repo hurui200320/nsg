@@ -219,6 +219,38 @@ object BleHelpers {
     }
 
     /**
+     * Returns whether [candidateAddress] matches any non-blank address in [knownAddresses]
+     * (case-insensitive), keeping broadcast relevance checks consistent across bonding paths.
+     */
+    fun isRelevantBondAddress(
+        candidateAddress: String?,
+        vararg knownAddresses: String?
+    ): Boolean {
+        if (candidateAddress.isNullOrBlank()) return false
+        return knownAddresses.any { known ->
+            !known.isNullOrBlank() && known.equals(candidateAddress, ignoreCase = true)
+        }
+    }
+
+    /**
+     * Selects the best Bluetooth address to poll during Android 17 autonomous re-pairing,
+     * preferring the classic bond address reported by the system over the random BLE address.
+     */
+    fun selectAutonomousBondTargetAddress(
+        autonomousRepairingAddress: String?,
+        classicDeviceAddress: String?,
+        savedClassicAddress: String?,
+        classicBondedAddress: String?,
+        bleAddress: String?
+    ): String? = listOf(
+        autonomousRepairingAddress,
+        classicDeviceAddress,
+        savedClassicAddress,
+        classicBondedAddress,
+        bleAddress
+    ).firstOrNull { !it.isNullOrBlank() }
+
+    /**
      * SnapBridge-style controller name: "Android_" + sanitized Build.MODEL + "_%04d".
      */
     fun generateSnapBridgeControllerName(): String {

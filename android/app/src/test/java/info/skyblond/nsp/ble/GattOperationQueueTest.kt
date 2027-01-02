@@ -24,6 +24,7 @@ class GattOperationQueueTest {
         queue.enqueue(op3)
 
         assertEquals(op1, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertTrue(queue.hasInFlight)
         assertEquals(op1, queue.inFlight)
         assertEquals(2, queue.pendingSize)
@@ -35,11 +36,13 @@ class GattOperationQueueTest {
         )
         assertFalse(queue.hasInFlight)
         assertEquals(op2, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertEquals(
             GattOperationQueue.CallbackResult.Completed(op2),
             queue.onCallbackForKey("CCCD_NOT1")
         )
         assertEquals(op3, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertEquals(
             GattOperationQueue.CallbackResult.Completed(op3),
             queue.onCallbackForKey("PAIR_STAGE1")
@@ -87,11 +90,14 @@ class GattOperationQueueTest {
         queue.enqueue(pair)
 
         assertEquals(geo, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertTrue(queue.onTimeoutAbandon(geo))
         assertFalse(queue.onTimeoutAbandon(geo))
         assertEquals(1, queue.abandonedCount)
 
         assertEquals(pair, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
+        assertEquals(1, queue.abandonedCount)
         assertEquals(GattOperationQueue.CallbackResult.LateAbandoned, queue.onCallbackForKey("GEO"))
         assertEquals(0, queue.abandonedCount)
         assertEquals(pair, queue.inFlight)
@@ -101,7 +107,35 @@ class GattOperationQueueTest {
     }
 
     @Test
-    fun lateCallbackAfterTimeoutDoesNotAffectNextOperationWithSameKey() {
+    fun permanentlyLostCallbackDoesNotSwallowNextSameKeyOperation() {
+        val queue = newQueue()
+        val geo1 = Op("geo-1", "GEO")
+        val geo2 = Op("geo-2", "GEO")
+        val geo3 = Op("geo-3", "GEO")
+        queue.enqueue(geo1)
+        queue.enqueue(geo2)
+        queue.enqueue(geo3)
+
+        assertEquals(geo1, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
+        assertTrue(queue.onTimeoutAbandon(geo1))
+        assertEquals(1, queue.abandonedCount)
+
+        // geo1's callback never arrives; once the stack accepts geo2, the stale GEO
+        // abandoned marker must be cleared so geo2's real callback completes normally.
+        assertEquals(geo2, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
+        assertEquals(0, queue.abandonedCount)
+        assertEquals(GattOperationQueue.CallbackResult.Completed(geo2), queue.onCallbackForKey("GEO"))
+
+        assertEquals(geo3, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
+        assertEquals(GattOperationQueue.CallbackResult.Completed(geo3), queue.onCallbackForKey("GEO"))
+        assertNull(queue.inFlight)
+    }
+
+    @Test
+    fun lateCallbackDuringSameKeyRetryBackoffIsDiscardedBeforeRetrySucceeds() {
         val queue = newQueue()
         val geo1 = Op("geo-1", "GEO")
         val geo2 = Op("geo-2", "GEO")
@@ -109,13 +143,34 @@ class GattOperationQueueTest {
         queue.enqueue(geo2)
 
         assertEquals(geo1, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertTrue(queue.onTimeoutAbandon(geo1))
+
         assertEquals(geo2, queue.beginNextDispatch())
+        // Stack refuses geo2 (e.g. busy with geo1), so onDispatchAccepted() is not called.
+        assertEquals(GattOperationQueue.RefusalOutcome.Retry(geo2, 1, 250L), queue.onDispatchRefused())
+        assertEquals(1, queue.abandonedCount)
 
         assertEquals(GattOperationQueue.CallbackResult.LateAbandoned, queue.onCallbackForKey("GEO"))
-        assertEquals(geo2, queue.inFlight)
+        assertEquals(0, queue.abandonedCount)
+
+        assertEquals(geo2, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertEquals(GattOperationQueue.CallbackResult.Completed(geo2), queue.onCallbackForKey("GEO"))
         assertNull(queue.inFlight)
+    }
+
+    @Test
+    fun abandonedKeysAreBoundedWhenCallbacksNeverArrive() {
+        val queue = newQueue()
+        repeat(25) { index ->
+            val op = Op("op-$index", "KEY_$index")
+            queue.enqueue(op)
+            assertEquals(op, queue.beginNextDispatch())
+            queue.onDispatchAccepted()
+            assertTrue(queue.onTimeoutAbandon(op))
+        }
+        assertEquals(16, queue.abandonedCount)
     }
 
     @Test
@@ -124,6 +179,7 @@ class GattOperationQueueTest {
         val pair = Op("pair-1", "PAIR")
         queue.enqueue(pair)
         assertEquals(pair, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
 
         assertEquals(GattOperationQueue.CallbackResult.Unexpected, queue.onCallbackForKey("GEO"))
         assertEquals(pair, queue.inFlight)
@@ -140,8 +196,10 @@ class GattOperationQueueTest {
         queue.enqueue(pair)
 
         assertEquals(geo, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
         assertTrue(queue.onTimeoutAbandon(geo))
         assertEquals(id, queue.beginNextDispatch())
+        queue.onDispatchAccepted()
 
         val cleared = queue.clear()
         assertEquals(GattOperationQueue.Cleared(inFlight = id, dropped = listOf(pair)), cleared)
