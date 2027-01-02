@@ -84,9 +84,21 @@ class GattOperationQueue<T, K>(
         }
     }
 
+    fun onDispatchAccepted() {
+        val entry = inFlightEntry ?: return
+        val key = keySelector(entry.operation)
+        // Once the stack accepts a new op with this key, any earlier timed-out op with
+        // the same key is no longer occupying the stack; clear stale markers so the new
+        // op's real callback is never swallowed.
+        abandonedKeys.removeAll { it == key }
+    }
+
     fun onTimeoutAbandon(expected: T): Boolean {
         if (inFlightEntry?.operation !== expected) return false
         inFlightEntry = null
+        while (abandonedKeys.size >= MAX_ABANDONED_KEYS) {
+            abandonedKeys.removeFirst()
+        }
         abandonedKeys.addLast(keySelector(expected))
         return true
     }
@@ -110,5 +122,9 @@ class GattOperationQueue<T, K>(
         abandonedKeys.clear()
         inFlightEntry = null
         return Cleared(inFlight = previousInFlight, dropped = dropped)
+    }
+
+    private companion object {
+        const val MAX_ABANDONED_KEYS = 16
     }
 }
